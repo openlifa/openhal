@@ -414,8 +414,15 @@ kernel: a session of its own and the terminal's foreground (openkal 0.26.3, clau
 leaving does not end its program. Whoever joins again is first given what was
 written last (at least 64 KiB, as the bytes that were written; one that draws them
 starts from a cleared screen) and then what is written, and is told of a program
-that has ended. A terminal runs one program at a time, and `close` releases it,
-ending a program that runs on it. [TERMINAL-JOIN]
+that has ended. What is kept for this holds no question to a terminal (for its
+status, attributes, version, modes, window, colours, clipboard or graphics), which
+whoever is given it would answer into the program's input; what is written while a
+looker is there reaches it as it was written. Before what is kept, the looker is
+given what holds where it begins and was set by what is no longer kept: the private
+modes (the alternate screen last), the keypad's mode, the keyboard protocol's
+flags, the scroll region, the character attributes, the cursor's shape and the
+title. A terminal runs one program at a time, and `close` releases it, ending a
+program that runs on it. [TERMINAL-JOIN]
 
 10.7 **A program of its own.** A virtual terminal may be provided by a program that
 is told the bus, the path it offers at, its size and the program on it. It offers
