@@ -73,7 +73,8 @@ concept FileService = requires(S& s, std::span<const Bytes> request, std::span<c
 };
 
 // How a shared directory asks for an answer (§9.14): the request and the room for the reply, both the
-// device's own and kept until `done`, which is called once, from any context, with the reply's length.
+// device's own and kept until `done`, which is called once with the reply's length, from any context: from
+// within the submission too.
 using Done = std::function<void(std::size_t length)>;
 using Submit = std::function<void(std::span<const Bytes> request, std::span<const MutableBytes> reply, Done done)>;
 

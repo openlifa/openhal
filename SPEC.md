@@ -366,11 +366,12 @@ none, and may be called from several threads. A file service knows no machine,
 and the device knows no file. [MACHINE-PATH-CONFINED]
 
 The device does not call the service where it takes a request. It **submits** the
-request with room for the reply and is told of the completion, from any context;
-whoever runs the machine calls the service on contexts of its own, so that a slow
-request holds back neither the other devices nor the machine. What is submitted
-is the device's own copy: a service never touches the guest's memory, and a
-device reset or detached meanwhile writes nothing of the reply. [MACHINE-DEVICE]
+request with room for the reply and is told of the completion, from any context,
+the submission's own included; whoever runs the machine calls the service on
+contexts of its own, so that a slow request holds back neither the other devices
+nor the machine. What is submitted is the device's own copy: a service never
+touches the guest's memory. A device that was reset or detached meanwhile, or whose
+queue the guest took down, writes nothing of the reply. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
