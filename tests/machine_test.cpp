@@ -69,6 +69,16 @@ struct Header : device::Device {
     }
     void write(std::uint64_t, std::span<const std::byte>) override {}
     void notify() override {}
+    void detach() override {}
+};
+
+// One that goes on writing the memory it was given after it is detached.
+struct Stubborn : Header {
+    device::Memory memory;
+    void attach(device::Memory given, device::Line) override { memory = given; }
+    void notify() override {
+        if (const auto first = memory.at(0, 1)) (*first)[0] = static_cast<std::byte>(std::to_integer<int>((*first)[0]) + 1);
+    }
 };
 
 std::vector<cpu::Message> every_message() {
@@ -145,6 +155,9 @@ int main() {
         Header bad;
         bad.bad_magic = true;
         expect(!conformance::check_device(bad, 10).ok());
+        Stubborn stubborn;
+        const auto held = conformance::check_device(stubborn, 2000);
+        expect(eq(held.failed.size(), 1u) && held.failed.front().starts_with("9.11"));
     };
 
     "the guest's memory gives only what is inside it"_test = [] {

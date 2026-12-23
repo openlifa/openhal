@@ -53,7 +53,8 @@ Report check_device(device::Device& device, std::uint32_t rounds, std::uint64_t 
     const auto guest = std::span(bytes).subspan(kGuard, kGuarded);
     std::ranges::fill(guest, std::byte{0});
     std::atomic<std::uint32_t> status{0};
-    device.attach(device::Memory(guest), device::Line{&status, [] {}});
+    std::atomic<std::uint32_t> raised{0};
+    device.attach(device::Memory(guest), device::Line{&status, [&raised] { ++raised; }});
 
     if (description.hardware_id == "LNRO0005") {    // virtio-mmio
         hold(read_number(device, 0x000, 4) == 0x74726976, "8.6 virtio-mmio: the magic value");
@@ -66,16 +67,28 @@ Report check_device(device::Device& device, std::uint32_t rounds, std::uint64_t 
     }
 
     std::mt19937_64 random{seed};
-    for (std::uint32_t round = 0; round < rounds; ++round) {
-        const auto offset = random() % 4 ? (random() % 0x140) & ~std::uint64_t{3} : random() % description.window;
-        const std::size_t size = std::size_t{1} << random() % 3;
-        // Small numbers, the guest's addresses, and anything.
-        const auto value = random() % 3 == 0 ? random() % 16 : random() % 2 ? random() % (kGuarded + 64) : random();
-        if (random() % 8 == 0) device.notify();
-        else if (random() % 3 == 0) read_number(device, offset, size);
-        else write_number(device, offset, size, value);
-        if (random() % 64 == 0) guest[random() % guest.size()] = static_cast<std::byte>(random());
-    }
+    // `scribble`: whether the guest's memory changes under the device as it is driven.
+    const auto drive = [&](std::uint32_t times, bool scribble) {
+        for (std::uint32_t round = 0; round < times; ++round) {
+            const auto offset = random() % 4 ? (random() % 0x140) & ~std::uint64_t{3} : random() % description.window;
+            const std::size_t size = std::size_t{1} << random() % 3;
+            // Small numbers, the guest's addresses, and anything.
+            const auto value = random() % 3 == 0 ? random() % 16 : random() % 2 ? random() % (kGuarded + 64) : random();
+            if (random() % 8 == 0) device.notify();
+            else if (random() % 3 == 0) read_number(device, offset, size);
+            else write_number(device, offset, size, value);
+            if (scribble && random() % 64 == 0) guest[random() % guest.size()] = static_cast<std::byte>(random());
+        }
+    };
+    drive(rounds, true);
+
+    device.detach();
+    const std::vector<std::byte> as_it_was(guest.begin(), guest.end());
+    const auto raised_then = raised.load();
+    status.store(0);
+    drive(std::min(rounds, 2000u), false);
+    hold(std::ranges::equal(guest, as_it_was) && raised.load() == raised_then && status.load() == 0,
+         "9.11 a device that is detached uses neither the memory nor the line");
     const auto untouched = [](std::span<const std::byte> guard) {
         return std::ranges::all_of(guard, [](std::byte b) { return b == std::byte{0xa5}; });
     };

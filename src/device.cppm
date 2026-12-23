@@ -29,7 +29,8 @@ private:
 };
 
 // How a device reaches the guest: the word its interrupt status is read from, and the interrupt.
-// The word lies where the provider reads it without asking (§9.9); a device sets bits in it and raises.
+// The word lies where the provider reads it without asking (§9.9); a device sets bits in it and raises,
+// from any context.
 struct Line {
     std::atomic<std::uint32_t>* status { nullptr };
     std::function<void()>       raise;
@@ -45,7 +46,7 @@ struct Description {
     std::optional<std::uint64_t> interrupt_ack;      // ones written here are cleared in it
 };
 
-// One device. All calls come from one thread at a time.
+// One device. All calls come from one thread at a time (§9.11).
 class Device {
 public:
     virtual ~Device() = default;
@@ -56,6 +57,9 @@ public:
     virtual void write(std::uint64_t offset, std::span<const std::byte> from) = 0;
     // The guest wrote the notify register; where no event carries that, `write` there does the same.
     virtual void notify() = 0;
+    // The guest's memory is going: from the return of this the device uses neither it nor the line, also
+    // for what is still being answered.
+    virtual void detach() = 0;
 };
 
 using Bytes = std::span<const std::byte>;
@@ -67,5 +71,10 @@ template <class S>
 concept FileService = requires(S& s, std::span<const Bytes> request, std::span<const MutableBytes> reply) {
     { s.answer(request, reply) } -> std::same_as<std::size_t>;
 };
+
+// How a shared directory asks for an answer (§9.14): the request and the room for the reply, both the
+// device's own and kept until `done`, which is called once, from any context, with the reply's length.
+using Done = std::function<void(std::size_t length)>;
+using Submit = std::function<void(std::span<const Bytes> request, std::span<const MutableBytes> reply, Done done)>;
 
 }  // namespace openhal::device

@@ -201,8 +201,10 @@ driver written for this machine. [MACHINE-PROFILE-BOOT]
 source; the root, read-only, and one writable directory, both shared as
 virtio-fs (§8.7); a control channel, a byte stream (a virtio console port named
 `org.openhal.control`). On x86_64 there is also a
-serial port at I/O port 0x3f8 (a 16550's transmit and receive registers), for
-what a kernel says before it has drivers. [MACHINE-PROFILE-DEVICES]
+serial port at I/O port 0x3f8 (a 16550's transmit and receive registers, with no
+interrupt). It is for early output, one byte at a time: what a kernel says before
+it has drivers. A machine gives a virtio console for everything after.
+[MACHINE-PROFILE-DEVICES]
 
 8.6 **Optional devices:** network, block, display, input, sound, gpu (0.5:
 virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the protocol
@@ -218,9 +220,21 @@ sends cannot leave it (opensubos 15.8). [MACHINE-PATH-CONFINED]
 8.8 **Ending.** How a machine ended is one of: **powered off** (ACPI's sleep
 control register), **reboot** (ACPI's reset register, or the keyboard
 controller's reset at port 0x64), **crashed** (a fault the processor cannot
-take further, or the guest saying that its kernel panicked through `pvpanic`,
-`QEMU0001` at port 0x505), **stopped** (by the host side), **fault** (the
-machine or its provider failed). [MACHINE-FAILURE-CODES]
+take further, or the guest saying that its kernel panicked through `pvpanic`),
+**stopped** (by the host side), **fault** (the machine or its provider failed).
+[MACHINE-FAILURE-CODES]
+
+**Powering off** on x86_64 is one register for every kernel: ACPI's sleep control
+register (hardware-reduced) is the byte at I/O port 0x605, and S5 is sleep type
+0. A kernel that reads the tables writes 0x20 there; the port is fixed, so that a
+kernel that reads no ACPI writes the same byte. A write of several bytes to the
+ports puts each at the port after the one before, so the word 0x2000 written to
+port 0x604 powers off too.
+
+**A panic** is told apart from a reboot only by a kernel that says it, through
+`pvpanic` (`QEMU0001`: the port 0x505 on x86_64, a memory register on arm64).
+A kernel that wants it told apart drives that device; Linux does with
+`CONFIG_PVPANIC=y` and `CONFIG_PVPANIC_MMIO=y`, on both architectures.
 
 8.9 **Not specified:** how a device is implemented on the host side, which
 hypervisor is used, which kernel runs in the guest.
@@ -325,7 +339,9 @@ answered.
 register window, and where in it the notify, interrupt status and acknowledge
 registers are), is given the guest's memory and its interrupt line once, before
 the machine starts, and then answers reads and writes of its registers and is
-told of notifications. All of them come from one thread at a time.
+told of notifications. All of them come from one thread at a time; the device
+may raise its line from any context. Before the guest's memory goes it is
+detached, and from then on uses neither the memory nor the line.
 [MACHINE-DEVICE]
 
 9.12 **What the guest writes is untrusted.** A device checks every address,
@@ -345,10 +361,16 @@ std::size_t answer(std::span<const std::span<const std::byte>> request,
                    std::span<const std::span<std::byte>> reply);
 ```
 
-The request's and the reply's parts are the guest's memory; the bytes are
-FUSE's. It returns the reply's length, zero for a request with none, and may be
-called from several threads. A file service knows no machine, and the device
-knows no file. [MACHINE-PATH-CONFINED]
+The bytes are FUSE's. It returns the reply's length, zero for a request with
+none, and may be called from several threads. A file service knows no machine,
+and the device knows no file. [MACHINE-PATH-CONFINED]
+
+The device does not call the service where it takes a request. It **submits** the
+request with room for the reply and is told of the completion, from any context;
+whoever runs the machine calls the service on contexts of its own, so that a slow
+request holds back neither the other devices nor the machine. What is submitted
+is the device's own copy: a service never touches the guest's memory, and a
+device reset or detached meanwhile writes nothing of the reply. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
