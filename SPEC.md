@@ -390,7 +390,10 @@ The program on it does not care which.
 
 10.2 On the bus a terminal is a stream endpoint at `device/terminal/<n>`
 (interface `openhal.terminal@0.5`), carrying bytes both ways: what the program
-writes, out; what is typed, in.
+writes, out; what is typed, in. Where the system draws the program's screen itself
+and gives that drawing (a pseudo console), the drawing is what is written: it holds
+the program's text, not byte for byte as the program wrote it, and may draw again
+what it has drawn.
 
 10.3 Beside it, `device/terminal/<n>/control` answers one JSON request:
 `{"op": "open", "cols": C, "rows": R}` (a provider of virtual terminals makes one
@@ -432,8 +435,9 @@ and `start` are refused, the program was given. `describe` answers `kind`, `cols
 `rows`, `running` and, once the program ended, `ended` (`status`, `signalled`).
 The end is an event published at the control's path and kept there for a later
 subscriber: `{"event": "ended", "status": N, "signalled": B}`, `status` the signal's
-number where one ended the program. A looker's stream ends after the last of the
-output, which the event may precede. The provider ends when the program has ended and
+number where one ended the program. A system without signals says 2 for an end by the
+terminal's interrupt, 1 for one by its closing and 9 for one that had to be ended.
+A looker's stream ends after the last of the output, which the event may precede. The provider ends when the program has ended and
 whoever looks has been told, or a few seconds later when nobody looks, and its
 status is the program's. It outlives a router that ends: it connects and offers
 again, and the program notices nothing. A looker that does not keep up holds back

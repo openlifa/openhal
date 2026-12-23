@@ -1,10 +1,10 @@
 // openhal.conformance.terminal: what a provider of virtual terminals must hold (SPEC.md §10).
 //
-// The check starts a program on a terminal, types to it, leaves and joins again. The program is the
-// harness's, in the words of its system, and does this: it writes `ready` once, then answers each line it
-// reads -- `tty`: `controlling`, written to its controlling terminal, when its three streams are a
-// terminal; `size`: the terminal's rows and columns, as `30 100`; `quit`: it ends with the status 3; any
-// other line L: `got L`.
+// The check starts a program on a terminal, types to it as a terminal does (a line is ended by a carriage
+// return), leaves and joins again. The program is the harness's, in the words of its system, and does this:
+// it writes `ready` once, then answers each line it reads -- `tty`: `controlling`, written to its
+// controlling terminal, when its three streams are a terminal; `size`: the terminal's rows and columns, as
+// `30 100`; `quit`: it ends with the status 3; any other line L: `got L`.
 export module openhal.conformance.terminal;
 
 import std;
@@ -103,19 +103,19 @@ Report check_terminal(TerminalHarness& harness) {
 
     hold(provider.join(n, first).has_value(), "10.6 a viewer joins");
     hold(first.says("ready", patience), "10.2 what the program writes is given");
-    hold(type(n, "one\n") && first.says("got one", patience), "10.2 what is typed reaches it");
-    hold(type(n, "tty\n") && first.says("controlling", patience), "10.4 it is the program's controlling terminal and its three streams");
+    hold(type(n, "one\r") && first.says("got one", patience), "10.2 what is typed reaches it");
+    hold(type(n, "tty\r") && first.says("controlling", patience), "10.4 it is the program's controlling terminal and its three streams");
 
     provider.leave(n, first);
     const std::string before = first.text();
-    hold(type(n, "two\n"), "10.6 leaving does not end the program");
+    hold(type(n, "two\r"), "10.6 leaving does not end the program");
     hold(provider.resize(n, {100, 30}).has_value(), "10.3 it is resized");
     hold(provider.join(n, second).has_value() && second.says("ready", patience) && second.says("got two", patience),
          "10.6 whoever joins again is given what was written, and what is written");
     hold(first.text() == before, "10.6 whoever left is told nothing more");
-    hold(type(n, "size\n") && second.says("30 100", patience), "10.3 the program sees the new size");
+    hold(type(n, "size\r") && second.says("30 100", patience), "10.3 the program sees the new size");
 
-    hold(type(n, "quit\n"), "10.2 what is typed reaches it");
+    hold(type(n, "quit\r"), "10.2 what is typed reaches it");
     const auto ended = second.end(patience);
     hold(ended && ended->code == 3 && !ended->signalled, "10.3 a program's end is told with its status");
     is = provider.describe(n);
