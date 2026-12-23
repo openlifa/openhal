@@ -199,7 +199,8 @@ driver written for this machine. [MACHINE-PROFILE-BOOT]
 
 8.5 **Required devices**, each driven as virtio over mmio: a console; a random
 source; the root, read-only, and one writable directory, both shared as
-virtio-fs (§8.7); a control channel, a byte stream. On x86_64 there is also a
+virtio-fs (§8.7); a control channel, a byte stream (a virtio console port named
+`org.openhal.control`). On x86_64 there is also a
 serial port at I/O port 0x3f8 (a 16550's transmit and receive registers), for
 what a kernel says before it has drivers. [MACHINE-PROFILE-DEVICES]
 
@@ -278,7 +279,8 @@ provider turns into the interrupt. The interrupt's status and acknowledge
 registers are 32-bit words in memory both share, which the provider reads and
 clears itself. `access` crosses the connection, and in a machine of §8 does so
 only while the guest sets its devices up, and for the serial port and ending.
-[EXEC-CONTEXT-CAPS]
+A provider that can give no machine where it runs says `refused` in place of
+`hello`, and ends. [EXEC-CONTEXT-CAPS]
 
 9.10 **Memory** is one file with no name, made by the machine and given with
 `create`: the guest's memory (the part below 3 GiB, then the rest), followed
@@ -372,8 +374,8 @@ writes, out; what is typed, in.
 and answers its number); `{"op": "resize", "cols": C, "rows": R}`;
 `{"op": "start", "argv": [...], "env": {...}, "cwd": "..."}` (a program started on
 the terminal: it is the program's controlling terminal and its three streams);
-`{"op": "describe"}`. A program's end is an event on the control stream, with its
-status. [TERMINAL-START]
+`{"op": "describe"}`; `{"op": "close"}`. A program's end is an event on the
+control stream, with its status. [TERMINAL-START]
 
 10.4 **Starting a program on a terminal is the provider's operation**, not one of
 openkal's: on one system a pseudo console is attached when a program is started and
@@ -384,6 +386,13 @@ kernel: a session of its own and the terminal's foreground (openkal 0.26.3, clau
 
 10.5 A machine's console in the kernel view (§8.5) is offered in the HAL view as a
 `console` terminal by whoever runs the machine.
+
+10.6 **Left and joined again.** A virtual terminal outlives whoever looks at it:
+leaving does not end its program. Whoever joins again is first given what was
+written last (at least 64 KiB, as the bytes that were written; one that draws them
+starts from a cleared screen) and then what is written, and is told of a program
+that has ended. A terminal runs one program at a time, and `close` releases it,
+ending a program that runs on it. [TERMINAL-JOIN]
 
 ## 11. GPUs across a boundary
 

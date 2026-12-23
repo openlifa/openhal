@@ -11,7 +11,7 @@ machine has, what each can do, and how one is given to a holder --- an OpenLifa 
 | | |
 |---|---|
 | [SPEC.md](SPEC.md) | the specification (normative) |
-| [src/](src/) | its C++ modules: `openhal`, `openhal.audio`, `openhal.display`, `openhal.cpu` (processors over a connection), `openhal.device` (virtual devices), `openhal.conformance` and its `.cpu`, `.device` |
+| [src/](src/) | its C++ modules: `openhal`, `openhal.audio`, `openhal.display`, `openhal.cpu` (processors over a connection), `openhal.device` (virtual devices), `openhal.terminal`, `openhal.conformance` and its parts |
 | [tests/](tests/) | the conformance checks against implementations that break their clauses |
 
 ```toml
@@ -34,7 +34,7 @@ void show(const S& source) {
 openhal is written from two views (SPEC §1.1): the HAL view, a program using a device through an
 interface, and the kernel view, the devices a machine gives a kernel and the nodes an environment
 is given. Part two is the machine, part three terminals, GPUs and giving a device. The conformance
-modules check sources, granters, processors' providers and virtual devices.
+modules check sources, granters, processors' providers, virtual devices and terminals.
 
 ## Implementations
 
