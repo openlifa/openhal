@@ -417,6 +417,22 @@ starts from a cleared screen) and then what is written, and is told of a program
 that has ended. A terminal runs one program at a time, and `close` releases it,
 ending a program that runs on it. [TERMINAL-JOIN]
 
+10.7 **A program of its own.** A virtual terminal may be provided by a program that
+is told the bus, the path it offers at, its size and the program on it. It offers
+that one terminal (§10.2, §10.3), starts the program at once with the environment
+it has itself, and says when both endpoints are offered and the program runs; `open`
+and `start` are refused, the program was given. `describe` answers `kind`, `cols`,
+`rows`, `running` and, once the program ended, `ended` (`status`, `signalled`).
+The end is an event published at the control's path and kept there for a later
+subscriber: `{"event": "ended", "status": N, "signalled": B}`, `status` the signal's
+number where one ended the program. A looker's stream ends after the last of the
+output, which the event may precede. The provider ends when the program has ended and
+whoever looks has been told, or a few seconds later when nobody looks, and its
+status is the program's. It outlives a router that ends: it connects and offers
+again, and the program notices nothing. A looker that does not keep up holds back
+neither the program nor another: past a bound its stream ends, and it may join again
+(§10.6). [TERMINAL-PROGRAM]
+
 ## 11. GPUs across a boundary
 
 11.1 A program that has the GPU's driver (a native program of the system) uses
