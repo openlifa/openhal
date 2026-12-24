@@ -378,7 +378,9 @@ most 4096 bytes. A receiver ends the conversation at a message it cannot read.
 A provider answers in the order it was asked, and may send `access` and `ended`
 at any time after `run`. Each processor has at most one access unanswered.
 While a machine is paused, accesses made before the pause may still be
-answered.
+answered. No `access` follows `ended`. An `answer` that no access waits for is
+a fault of the conversation, which ends the machine: kept, it would answer the
+processor's next access.
 
 ### A virtual device
 
