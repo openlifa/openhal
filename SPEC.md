@@ -423,8 +423,8 @@ and an MTU, and offers no offload. A frame the guest sends is given to the
 function its owner gives, whole, without virtio's header and as a copy of the
 device's own; one shorter than an Ethernet header or longer than the MTU with
 its header is dropped. A frame for the guest is given by a call that says
-whether the guest had room for it, and its owner is told when the guest gives
-room. Neither call waits. [MACHINE-DEVICE]
+whether the guest had room for it, and its owner is told when a guest that had
+none gives some. Neither call waits. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
