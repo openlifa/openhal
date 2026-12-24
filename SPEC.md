@@ -171,8 +171,8 @@ guest drives.
 
 8.1 **Processors and memory.** A machine gives the guest one or more processors
 and memory, a multiple of 64 KiB, whose amount is chosen by whoever starts it.
-The guest reads both from the boot information. Memory begins at address zero;
-on x86_64 what does not fit below 3 GiB continues at 4 GiB.
+The guest reads both from the boot information. Memory begins at address zero,
+and on x86_64 and arm64 what does not fit below 3 GiB continues at 4 GiB.
 [MACHINE-PROFILE-BOOT]
 
 8.2 **Boot.** The kernel is placed into memory and started directly, with no
@@ -186,12 +186,19 @@ starts, a kernel whose convention it does not have. [MACHINE-PROFILE-BOOT]
 | `multiboot` | a multiboot 1 header with load addresses in the first 8 KiB | 32-bit protected mode, paging off, at the header's entry, `eax` = 0x2badb002, `ebx` = the information structure | the multiboot information (memory sizes, command line) |
 | `linux-arm64` | the arm64 image header (`ARM\x64` at 56) | EL1, MMU off, interrupts masked, at the image's first byte, `x0` = the device tree's address | a flattened device tree (command line, initial files, memory, processors, devices) |
 
+A `linux-arm64` image is placed at a multiple of 2 MiB plus its `text_offset`.
+One whose `image_size` is 0 (Linux before 3.17) is refused, and so is a
+compressed image.
+
 8.3 **The description of the machine.** A kernel finds processors, the
 interrupt controller and every device in the architecture's own description:
 **ACPI on x86_64** (hardware-reduced: an RSDP, XSDT, FADT, MADT and DSDT), **a
 device tree on arm64**. Nothing is found by a command line. A `virtio,mmio`
 device is `LNRO0005` in the DSDT, with its window and its edge-triggered
-interrupt. [MACHINE-PROFILE-BOOT]
+interrupt. On arm64 the device tree names memory, the processors
+(`enable-method` `psci`), `arm,psci-1.0` by `hvc`, `arm,armv8-timer`,
+`arm,gic-v3`, each `virtio,mmio` with its edge-triggered shared interrupt, and
+the machine's registers (§8.5). [MACHINE-PROFILE-BOOT]
 
 8.4 **Interrupts and timers.** The architecture's standard interrupt
 controller and timer, provided by the processors' provider; the guest needs no
@@ -204,7 +211,14 @@ driver written for this machine. What is where on x86_64:
   channel 2 has its gate and its output in port 0x61, by which a kernel
   calibrates its clock;
 - the pair of 8259's ports, at which a kernel masks them; no interrupt is
-  promised through them.
+  promised through them;
+- a PC's clock at ports 0x70 and 0x71: the date in UTC, BCD, 24 hours, the
+  century in register 0x32, read only, with no alarm and no interrupt; the DSDT
+  names it `PNP0B00` with its ports, and the FADT does not say there is none.
+  Without it a kernel has the date from one hypervisor's own clock alone.
+
+A device's interrupt line is 9 or above on x86_64: a kernel without PNP takes
+line 8 for that clock and shares it with nothing.
 
 What is where on arm64:
 
@@ -227,6 +241,11 @@ virtio-fs (§8.7); a control channel, a byte stream (a virtio console port named
 serial port at I/O port 0x3f8 (a 16550's transmit and receive registers, with no
 interrupt). It is for early output, one byte at a time: what a kernel says before
 it has drivers. A machine gives a virtio console for everything after.
+On arm64 the machine's own registers are in memory, each in a page of its own:
+the serial port (a 16550's registers a byte apart, `ns16550a`, no interrupt) at
+0xd0100000, `pvpanic` (`qemu,pvpanic-mmio`) at 0xd0101000 and a clock (an ARM
+PL031, `arm,pl031`: seconds since 1970 in UTC, read only, no interrupt) at
+0xd0102000. The virtio devices are at 0xd0000000 + n * 0x1000, at most 64.
 [MACHINE-PROFILE-DEVICES]
 
 8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display (§9.18), sound, gpu
