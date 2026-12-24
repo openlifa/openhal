@@ -12,8 +12,8 @@ export namespace openhal::cpu {
 inline constexpr std::uint32_t kProtocol = 1;
 inline constexpr std::size_t   kMaxMessage = 4096;
 
-// Where a machine's memory is (§8.1): at zero, and on x86_64 what does not fit below 3 GiB continues at
-// 4 GiB. The memory file holds the two one after the other, then `kRegisterBytes` of registers the
+// Where a machine's memory is (§8.1): at zero, and on x86_64 and arm64 what does not fit below 3 GiB
+// continues at 4 GiB. The memory file holds the two one after the other, then `kRegisterBytes` of registers the
 // guest does not see (§9.9).
 inline constexpr std::uint64_t kLowMemoryEnd    = 3ull << 30;
 inline constexpr std::uint64_t kHighMemoryStart = 4ull << 30;
