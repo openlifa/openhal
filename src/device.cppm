@@ -1,4 +1,4 @@
-// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.15) -- what the machine gives it,
+// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.16) -- what the machine gives it,
 // what it is asked, and the services it is answered by: a file service a shared directory, a disk a block
 // device.
 export module openhal.device;
@@ -105,5 +105,9 @@ concept Disk = requires(D& d, std::uint64_t at, std::uint64_t length, MutableByt
     { d.flush() } -> std::same_as<bool>;
     { d.discard(at, length) } -> std::same_as<bool>;
 };
+
+// Where a network device's frames from the guest go (§9.16): an Ethernet frame without its checksum, the
+// function's to read until it returns.
+using SendFrame = std::function<void(Bytes frame)>;
 
 }  // namespace openhal::device

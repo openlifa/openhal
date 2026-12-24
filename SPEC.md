@@ -229,7 +229,7 @@ interrupt). It is for early output, one byte at a time: what a kernel says befor
 it has drivers. A machine gives a virtio console for everything after.
 [MACHINE-PROFILE-DEVICES]
 
-8.6 **Optional devices:** network, block (§9.15), display, input, sound, gpu
+8.6 **Optional devices:** network (§9.16), block (§9.15), display, input, sound, gpu
 (0.5: virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the
 protocol §11 carries in the HAL view). Each is a named capability.
 
@@ -417,6 +417,14 @@ void move(const Transfer&, std::function<void(bool done)> moved);
 The bytes are the device's own. Writing zeroes is a write of zeroes; a discard
 says only that the content is no longer needed. A flush keeps what was answered
 before it was submitted. [MACHINE-DEVICE]
+
+9.16 **A network device** (virtio-net) has one pair of queues, a MAC address
+and an MTU, and offers no offload. A frame the guest sends is given to the
+function its owner gives, whole, without virtio's header and as a copy of the
+device's own; one shorter than an Ethernet header or longer than the MTU with
+its header is dropped. A frame for the guest is given by a call that says
+whether the guest had room for it, and its owner is told when the guest gives
+room. Neither call waits. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
