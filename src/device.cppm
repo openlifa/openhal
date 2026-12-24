@@ -1,9 +1,10 @@
-// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.18) -- what the machine gives it,
+// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.19) -- what the machine gives it,
 // what it is asked, and the services it is answered by: a file service a shared directory, a disk a block
 // device.
 export module openhal.device;
 
 import std;
+export import openhal.audio;
 
 export namespace openhal::device {
 
@@ -141,5 +142,11 @@ struct Cursor {
     Picture       picture;
 };
 using Point = std::function<void(const Cursor& cursor)>;
+
+// The samples of a sound device's two streams (§9.19), openhal.audio's: 48000 frames a second of two
+// channels.
+inline constexpr audio::Format kSoundFormat { .rate = 48000, .channels = 2 };
+// Told when the guest starts or stops playing (output) or recording (input).
+using Running = std::function<void(audio::Direction direction, bool running)>;
 
 }  // namespace openhal::device

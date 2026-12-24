@@ -248,7 +248,7 @@ PL031, `arm,pl031`: seconds since 1970 in UTC, read only, no interrupt) at
 0xd0102000. The virtio devices are at 0xd0000000 + n * 0x1000, at most 64.
 [MACHINE-PROFILE-DEVICES]
 
-8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display (§9.18), sound, gpu
+8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display (§9.18), sound (§9.19), gpu
 (0.5: virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the
 protocol §11 carries in the HAL view). Each is a named capability.
 
@@ -468,6 +468,15 @@ size. The pointer the guest draws is given apart from the screen: a picture, its
 hot spot and where that is. The device holds no more for a guest than it bounds,
 and answers with an error what names no picture, reaches outside one or is more
 than it holds. [MACHINE-DEVICE]
+
+9.19 **A sound device** (virtio-snd) has one output and one input, each of
+openhal.audio's samples (§5.2): 48000 frames a second of two channels. The
+guest's buffers are held until the owner takes their frames to be played, or
+fills them with frames recorded, and are then given back: the guest keeps time by
+that, so the owner takes and gives at the rate of its clock. Neither call waits.
+An owner that asks for more than the guest has queued is given less, and frames
+recorded for a guest that is not recording are dropped. The owner is told when a
+stream starts and stops. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
