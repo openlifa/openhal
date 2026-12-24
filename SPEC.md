@@ -434,7 +434,8 @@ pointer gives a position on two axes from 0 to 32767, three buttons and two more
 and wheels. A touch screen gives contacts in ten slots, each with a position on
 the same axes. Its owner gives the events of one report by a call that gives all
 of them or none, and ends the report itself; the call says when the guest had no
-room for the report, and the owner is told when it has. Neither waits. What the
+room for the report, and the owner is told when it has. A report longer than the
+guest can ever hold is dropped. Neither waits. What the
 guest says to the device, the lights of a keyboard, is taken and dropped.
 [MACHINE-DEVICE]
 
