@@ -1,4 +1,4 @@
-// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.17) -- what the machine gives it,
+// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.18) -- what the machine gives it,
 // what it is asked, and the services it is answered by: a file service a shared directory, a disk a block
 // device.
 export module openhal.device;
@@ -119,5 +119,27 @@ struct InputEvent {
 };
 // What the absolute axes of a pointer and of a touch screen run to, from 0, whatever the size of a display.
 inline constexpr std::int32_t kAxisMost = 32767;
+
+// A rectangle of a picture, in pixels from its top left.
+struct Area {
+    std::uint32_t x { 0 }, y { 0 }, width { 0 }, height { 0 };
+};
+// A picture of a display device (§9.18): `height` rows of `width` pixels, four bytes each, blue, green, red
+// and alpha, a row `stride` bytes after the one before it. Empty where nothing is shown.
+struct Picture {
+    std::uint32_t width { 0 }, height { 0 }, stride { 0 };
+    Bytes         pixels;
+};
+// Where a display device's screen goes: the whole picture and what of it changed, the function's to read
+// until it returns.
+using Show = std::function<void(const Picture& screen, const Area& changed)>;
+// The pointer a guest draws over its screen: where its picture's top left is, the hot spot within it, and the
+// picture; empty where none is shown.
+struct Cursor {
+    std::int32_t  x { 0 }, y { 0 };
+    std::uint32_t hot_x { 0 }, hot_y { 0 };
+    Picture       picture;
+};
+using Point = std::function<void(const Cursor& cursor)>;
 
 }  // namespace openhal::device

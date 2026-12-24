@@ -229,7 +229,7 @@ interrupt). It is for early output, one byte at a time: what a kernel says befor
 it has drivers. A machine gives a virtio console for everything after.
 [MACHINE-PROFILE-DEVICES]
 
-8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display, sound, gpu
+8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display (§9.18), sound, gpu
 (0.5: virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the
 protocol §11 carries in the HAL view). Each is a named capability.
 
@@ -438,6 +438,17 @@ room for the report, and the owner is told when it has. A report longer than the
 guest can ever hold is dropped. Neither waits. What the
 guest says to the device, the lights of a keyboard, is taken and dropped.
 [MACHINE-DEVICE]
+
+9.18 **A display device** (virtio-gpu, two dimensions) has one screen of a size
+its owner gives and may change; the guest is told of a change and asks the size
+again, by the display's information and its EDID. The guest keeps pictures, fills
+them from its memory, names one as the screen's and says which part of it is to
+be shown. Its owner is given the screen, rows of pixels of four bytes, blue
+first, and the rectangle that changed; where nothing is shown, a picture of no
+size. The pointer the guest draws is given apart from the screen: a picture, its
+hot spot and where that is. The device holds no more for a guest than it bounds,
+and answers with an error what names no picture, reaches outside one or is more
+than it holds. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
