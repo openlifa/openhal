@@ -1,18 +1,14 @@
 # openhal
 
-The devices a system and a desktop use: which GPUs, displays, audio endpoints and input devices a
-machine has, what each can do, and how one is given to a holder --- an OpenLifa standard.
+Devices, as a program and as a machine sees them: which there are, what each can do, and how one is given.
+
+A standard of [OpenLifa](https://github.com/openlifa), for GPUs, displays, input, audio, terminals, and the processors and
+devices of a virtual machine. The specification, and its interfaces as C++ modules.
 
 [![CI](https://github.com/openlifa/openhal/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openhal/actions/workflows/ci.yml)
 [![spec](https://img.shields.io/badge/spec-0.6%20draft-blue)](SPEC.md)
 [![code](https://img.shields.io/badge/code-Apache--2.0-green)](LICENSE)
 [![text](https://img.shields.io/badge/text-CC%20BY--SA%204.0-lightgrey)](LICENSE-SPEC)
-
-| | |
-|---|---|
-| [SPEC.md](SPEC.md) | the specification (normative) |
-| [src/](src/) | its C++ modules: `openhal`, `openhal.audio`, `openhal.display`, `openhal.cpu` (processors over a connection), `openhal.device` (virtual devices), `openhal.terminal`, `openhal.conformance` and its parts |
-| [tests/](tests/) | the conformance checks against implementations that break their clauses |
 
 ```toml
 [dependencies]
@@ -26,25 +22,27 @@ template <openhal::Source S>
 void show(const S& source) {
     if (auto gpus = source.list(openhal::Kind::Gpu))
         for (const auto& d : *gpus) std::println("{} ({})", d.name, d.id);
-    else
-        std::println("could not read: {}", gpus.error().reason);
+    else std::println("could not read: {}", gpus.error().reason);
 }
 ```
 
-openhal is written from two views (SPEC §1.1): the HAL view, a program using a device through an
-interface, and the kernel view, the devices a machine gives a kernel and the nodes an environment
-is given. Part two is the machine, part three terminals, GPUs and giving a device. The conformance
-modules check sources, granters, processors' providers, virtual devices and terminals.
+| Path | What it holds |
+|---|---|
+| [SPEC.md](SPEC.md) | the specification (normative): devices a program uses; the machine a kernel boots on; devices given |
+| [src/](src/) | the modules: `openhal`, `openhal.audio`, `.display`, `.cpu`, `.device`, `.terminal`, and `openhal.conformance` |
+| [tests/](tests/) | the conformance checks, against implementations that break their clauses |
 
-## Implementations
+## What it is not
 
-[luban-os/ohal](https://github.com/luban-os/ohal).
+- Not an implementation: it opens no device. [luban-os/ohal](https://github.com/luban-os/ohal) is one.
+- Not a driver's interface: it says what a device can do, not how its registers are written.
 
-## History
+## Build and test
 
-The specification was written in openxlings/xlings (`luban/specs/openhal`) and moved here.
+```bash
+mcpp test
+```
 
 ## License
 
-The code is Apache-2.0 ([LICENSE](LICENSE)); the specification's text is CC BY-SA 4.0
-([LICENSE-SPEC](LICENSE-SPEC)).
+The code is [Apache-2.0](LICENSE), the specification's text [CC BY-SA 4.0](LICENSE-SPEC).
