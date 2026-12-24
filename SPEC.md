@@ -184,7 +184,7 @@ starts, a kernel whose convention it does not have. [MACHINE-PROFILE-BOOT]
 |---|---|---|---|
 | `linux-x86_64` | `HdrS` at 0x202, a 64-bit entry | long mode, paging that maps the first 4 GiB to itself, at the load address plus 0x200, `rsi` = the zero page | the zero page (command line, e820 map, initial files, ACPI's root pointer) and ACPI |
 | `multiboot` | a multiboot 1 header with load addresses in the first 8 KiB | 32-bit protected mode, paging off, at the header's entry, `eax` = 0x2badb002, `ebx` = the information structure | the multiboot information (memory sizes, command line) |
-| `linux-arm64` (not yet implemented) | the arm64 image header | EL1, `x0` = the device tree | a flattened device tree |
+| `linux-arm64` | the arm64 image header (`ARM\x64` at 56) | EL1, MMU off, interrupts masked, at the image's first byte, `x0` = the device tree's address | a flattened device tree (command line, initial files, memory, processors, devices) |
 
 8.3 **The description of the machine.** A kernel finds processors, the
 interrupt controller and every device in the architecture's own description:
@@ -205,6 +205,18 @@ driver written for this machine. What is where on x86_64:
   calibrates its clock;
 - the pair of 8259's ports, at which a kernel masks them; no interrupt is
   promised through them.
+
+What is where on arm64:
+
+- a GICv3 whose distributor is at 0xff000000 and whose redistributors are from
+  0xfd000000, 128 KiB for each processor, at most 128 processors;
+- line n is shared peripheral interrupt n (interrupt 32 + n), n below 64; a
+  device raises it as an edge;
+- the architected timer, whose virtual timer is interrupt 27;
+- PSCI 1.0 or later by `hvc`: it starts the other processors (CPU_ON), powers
+  the machine off (SYSTEM_OFF) and resets it (SYSTEM_RESET), which the provider
+  says as `ended`;
+- processor n's affinity (MPIDR_EL1) is Aff1 = n / 16, Aff0 = n % 16.
 
 [MACHINE-PROFILE-BOOT]
 
@@ -242,6 +254,8 @@ kernel that reads no ACPI writes the same byte. A write of several bytes to the
 ports puts each at the port after the one before, so the word 0x2000 written to
 port 0x604 powers off too.
 
+On arm64 a kernel powers off and reboots by PSCI (§8.4).
+
 **A panic** is told apart from a reboot only by a kernel that says it, through
 `pvpanic` (`QEMU0001`: the port 0x505 on x86_64, a memory register on arm64).
 A kernel that wants it told apart drives that device; Linux does with
@@ -273,15 +287,16 @@ and Windows each map onto them. [EXEC-CONTEXT-CAPS]
 9.2 **The first processor's initial state** is a mode, an instruction pointer,
 a stack pointer, two arguments, and in long mode a page table and a descriptor
 table. The other processors wait until the guest starts them, the
-architecture's way (on x86_64 an INIT and a start-up through the local APIC),
-and each knows its number, from 0 in the order of creation (on x86_64 the local
-APIC's, which CPUID tells). [EXEC-CONTEXT-CAPS]
+architecture's way (on x86_64 an INIT and a start-up through the local APIC, on
+arm64 PSCI's CPU_ON), and each knows its number, from 0 in the order of
+creation (on x86_64 the local APIC's, which CPUID tells; on arm64 its affinity,
+§8.4). [EXEC-CONTEXT-CAPS]
 
 | Mode | Instruction, stack | Argument 0, 1 | Segments |
 |---|---|---|---|
 | `x86_64-long` | `rip`, `rsp` | `rsi`, `rdi` | 64-bit code, flat data; `cr3` and the GDT are given |
 | `x86-protected` | `eip`, `esp` | `eax`, `ebx` | flat 32-bit, paging off |
-| `arm64-el1` | `pc`, `sp` | `x0`, `x1` | MMU off |
+| `arm64-el1` | `pc`, `sp` (SP_EL1) | `x0`, `x1` | MMU off, interrupts masked |
 
 | Clause | Text | Case |
 |---|---|---|

@@ -22,7 +22,7 @@ struct Pretended {
 
     Pretended(std::string what = "") : broken(std::move(what)) {
         if (broken != "hello") replies.push_back(cpu::Hello{.backend = "none", .processors = 2, .memory_bytes = 1ull << 30,
-                                                            .modes = {cpu::Mode::x86_32_protected}});
+                                                            .modes = {broken == "arm64" ? cpu::Mode::arm64_el1 : cpu::Mode::x86_32_protected}});
     }
     std::span<std::byte> memory(std::uint64_t bytes) {
         if (bytes) mapped.assign(static_cast<std::size_t>(bytes), std::byte{0});
@@ -131,6 +131,13 @@ int main() {
         const auto report = conformance::check_processors(provider);
         expect(report.ok()) << (report.failed.empty() ? "" : report.failed.front());
         expect(gt(report.held, 8));
+    };
+
+    "the conversation is the same for an arm64 provider"_test = [] {
+        Pretended provider{"arm64"};
+        const auto report = conformance::check_processors(provider);
+        expect(report.ok()) << (report.failed.empty() ? "" : report.failed.front());
+        expect(provider.mapped[0x1000] == std::byte{0xdf}) << "the arm64 program is the one placed";
     };
 
     "each clause has a provider that breaks it"_test = [] {

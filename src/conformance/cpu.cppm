@@ -2,7 +2,8 @@
 //
 // The harness stands for whoever runs a machine: it makes the memory, carries the messages and keeps the
 // handles that come beside them. `check_processors` holds the conversation, and a pretended processor
-// passes it; `check_guest` runs a program in the machine, which needs a processor that executes it.
+// passes it; `check_guest` and `check_start` run programs in the machine, which needs a processor that
+// executes them. The programs are the provider's architecture's, told by the modes it offers.
 export module openhal.conformance.cpu;
 
 import std;
@@ -27,13 +28,18 @@ concept MachineHarness = requires(H& h, const cpu::Message& m, std::uint64_t byt
 
 namespace openhal::conformance::detail {
 
+// The programs of the checks for a machine started in 32-bit protected mode on x86_64, each loaded at 0x1000.
+//
+// `check_processors`' waits for ever: cli; hlt; a jump back.
+inline constexpr std::array<std::uint8_t, 4> kWaitsX86 {0xfa, 0xf4, 0xeb, 0xfd};
+
 // The program of `check_guest`, loaded at 0x1000 and started in 32-bit protected mode. It writes
 // 0x1234 to 0xd0000100, reads 0xd0000104 and writes one more than it read to 0xd0000108; writes 0x5a
 // to port 0x10, reads port 0x11 and writes what it read to port 0x12; takes interrupt line 5 as vector
 // 0x25 through the I/O APIC, writes 1 to 0xd0000050 and halts. Its handler reads the status at
 // 0xd0000060, clears it through 0xd0000064, writes it to 0xd0000108 and the status left to 0xd000010c,
 // and ends with a triple fault.
-inline constexpr std::array<std::uint8_t, 260> kGuest {
+inline constexpr std::array<std::uint8_t, 260> kGuestX86 {
     0xfa, 0xbc, 0x00, 0x80, 0x00, 0x00, 0x0f, 0x01, 0x15, 0xf8, 0x10, 0x00, 0x00, 0xea, 0x14, 0x10, 0x00, 0x00, 0x08, 0x00,
     0x66, 0xb8, 0x10, 0x00, 0x66, 0x8e, 0xd8, 0x66, 0x8e, 0xc0, 0x66, 0x8e, 0xd0, 0xc7, 0x05, 0x00, 0x01, 0x00, 0xd0, 0x34,
     0x12, 0x00, 0x00, 0xa1, 0x04, 0x01, 0x00, 0xd0, 0x40, 0xa3, 0x08, 0x01, 0x00, 0xd0, 0xb0, 0x5a, 0xe6, 0x10, 0xe4, 0x11,
@@ -53,13 +59,124 @@ inline constexpr std::uint64_t kGuestMemory = 2u << 20;
 // The programs of `check_start`, both started by `check_start`'s machine. The first processor, at 0x1000
 // in 32-bit protected mode, sends every other an INIT and a start-up (vector 2) through its local APIC and
 // halts.
-inline constexpr std::array<std::uint8_t, 41> kStarter {
+inline constexpr std::array<std::uint8_t, 41> kStarterX86 {
     0xfa, 0xc7, 0x05, 0xf0, 0x00, 0xe0, 0xfe, 0xff, 0x01, 0x00, 0x00, 0xc7, 0x05, 0x00, 0x03, 0xe0, 0xfe, 0x00, 0x45, 0x0c,
     0x00, 0xb9, 0x00, 0x00, 0x10, 0x00, 0xe2, 0xfe, 0xc7, 0x05, 0x00, 0x03, 0xe0, 0xfe, 0x02, 0x46, 0x0c, 0x00, 0xf4, 0xeb,
     0xfd};
 // The second, at 0x2000 in real mode, writes its number (CPUID leaf 1, EBX bits 31 to 24) to port 0x13.
-inline constexpr std::array<std::uint8_t, 20> kStarted {
+inline constexpr std::array<std::uint8_t, 20> kStartedX86 {
     0x66, 0xb8, 0x01, 0x00, 0x00, 0x00, 0x0f, 0xa2, 0x66, 0xc1, 0xeb, 0x18, 0x88, 0xd8, 0xe6, 0x13, 0xfa, 0xf4, 0xeb, 0xfd};
+
+// The same for a machine started in EL1 on arm64. `check_processors`' masks its interrupts and waits:
+//     msr daifset, #2; 1: wfi; b 1b
+//
+// `check_guest`'s does what the x86 one does but for the ports, which arm64 has none of, and powers off with
+// PSCI (the GIC's distributor at 0xff000000, this processor's redistributor at 0xfd000000; the vectors'
+// base is the program's own start, so that the handler is at 0x280 of it):
+//
+//     _start: ldr w1, =0xd0000100;  mov w0, #0x1234;  str w0, [x1]
+//             ldr w2, [x1, #4];  add w2, w2, #1;  str w2, [x1, #8]
+//             ldr w1, =0xff000000;  mov w0, #0x12;  str w0, [x1]          // GICD_CTLR: affinity, group 1
+//             mov w0, #(1 << 5);  str w0, [x1, #0x84]                     // interrupt 37: group 1,
+//             ldr w0, [x1, #0xc08];  orr w0, w0, #(1 << 11);  str w0, [x1, #0xc08]    // edge,
+//             mov w0, #0xa0;  strb w0, [x1, #0x425]                       // its priority,
+//             mov w2, #0x6128;  str xzr, [x1, x2]                         // to processor 0,
+//             mov w0, #(1 << 5);  str w0, [x1, #0x104]                    // enabled
+//             ldr w1, =0xfd000000;  ldr w0, [x1, #0x14];  bic w0, w0, #2;  str w0, [x1, #0x14]
+//     1:      ldr w0, [x1, #0x14];  tbnz w0, #2, 1b                       // the redistributor wakes
+//             mrs x0, icc_sre_el1;  orr x0, x0, #1;  msr icc_sre_el1, x0;  isb
+//             mov x0, #0xff;  msr icc_pmr_el1, x0;  mov x0, #1;  msr icc_igrpen1_el1, x0
+//             adr x0, _start;  msr vbar_el1, x0;  isb
+//             ldr w1, =0xd0000050;  mov w0, #1;  str w0, [x1]             // notify
+//             msr daifclr, #2
+//     2:      wfi;  b 2b
+//             .org _start + 0x280                                         // IRQ, current level, SP_ELx
+//             mrs x5, icc_iar1_el1
+//             ldr w1, =0xd0000060;  ldr w0, [x1];  str w0, [x1, #4]        // the status, acknowledged
+//             str w0, [x1, #0xa8];  ldr w2, [x1];  str w2, [x1, #0xac]     // to 0xd0000108 and 0xd000010c
+//             msr icc_eoir1_el1, x5
+//             movz w0, #0x8400, lsl #16;  movk w0, #8;  hvc #0;  b 2b     // SYSTEM_OFF
+//
+// `check_start`'s first processor turns processor 1 on by PSCI's CPU_ON at 0x2000 and waits:
+//     movz w0, #0xc400, lsl #16;  movk w0, #3;  mov x1, #1;  mov x2, #0x2000;  mov x3, #0;  hvc #0
+// and the second writes its number (MPIDR_EL1's low byte) to 0xd0000200:
+//     mrs x0, mpidr_el1;  and w0, w0, #0xff;  ldr w1, =0xd0000200;  str w0, [x1]
+inline constexpr std::array<std::uint8_t, 12> kWaitsArm64 {
+    0xdf, 0x42, 0x03, 0xd5, 0x7f, 0x20, 0x03, 0xd5, 0xff, 0xff, 0xff, 0x17};
+inline constexpr std::array<std::uint8_t, 692> kGuestArm64 {
+    0x61, 0x05, 0x00, 0x18, 0x80, 0x46, 0x82, 0x52, 0x20, 0x00, 0x00, 0xb9, 0x22, 0x04, 0x40, 0xb9, 0x42, 0x04, 0x00, 0x11,
+    0x22, 0x08, 0x00, 0xb9, 0xc1, 0x04, 0x00, 0x18, 0x40, 0x02, 0x80, 0x52, 0x20, 0x00, 0x00, 0xb9, 0x00, 0x04, 0x80, 0x52,
+    0x20, 0x84, 0x00, 0xb9, 0x20, 0x08, 0x4c, 0xb9, 0x00, 0x00, 0x15, 0x32, 0x20, 0x08, 0x0c, 0xb9, 0x00, 0x14, 0x80, 0x52,
+    0x20, 0x94, 0x10, 0x39, 0x02, 0x25, 0x8c, 0x52, 0x3f, 0x68, 0x22, 0xf8, 0x00, 0x04, 0x80, 0x52, 0x20, 0x04, 0x01, 0xb9,
+    0x21, 0x03, 0x00, 0x18, 0x20, 0x14, 0x40, 0xb9, 0x00, 0x78, 0x1e, 0x12, 0x20, 0x14, 0x00, 0xb9, 0x20, 0x14, 0x40, 0xb9,
+    0xe0, 0xff, 0x17, 0x37, 0xa0, 0xcc, 0x38, 0xd5, 0x00, 0x00, 0x40, 0xb2, 0xa0, 0xcc, 0x18, 0xd5, 0xdf, 0x3f, 0x03, 0xd5,
+    0xe0, 0x1f, 0x80, 0xd2, 0x00, 0x46, 0x18, 0xd5, 0x20, 0x00, 0x80, 0xd2, 0xe0, 0xcc, 0x18, 0xd5, 0xc0, 0xfb, 0xff, 0x10,
+    0x00, 0xc0, 0x18, 0xd5, 0xdf, 0x3f, 0x03, 0xd5, 0x21, 0x01, 0x00, 0x18, 0x20, 0x00, 0x80, 0x52, 0x20, 0x00, 0x00, 0xb9,
+    0xff, 0x42, 0x03, 0xd5, 0x7f, 0x20, 0x03, 0xd5, 0xff, 0xff, 0xff, 0x17, 0x00, 0x01, 0x00, 0xd0, 0x00, 0x00, 0x00, 0xff,
+    0x00, 0x00, 0x00, 0xfd, 0x50, 0x00, 0x00, 0xd0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x05, 0xcc, 0x38, 0xd5, 0x61, 0x01, 0x00, 0x18, 0x20, 0x00, 0x40, 0xb9, 0x20, 0x04, 0x00, 0xb9, 0x20, 0xa8, 0x00, 0xb9,
+    0x22, 0x00, 0x40, 0xb9, 0x22, 0xac, 0x00, 0xb9, 0x25, 0xcc, 0x18, 0xd5, 0x00, 0x80, 0xb0, 0x52, 0x00, 0x01, 0x80, 0x72,
+    0x02, 0x00, 0x00, 0xd4, 0x7e, 0xff, 0xff, 0x17, 0x60, 0x00, 0x00, 0xd0};
+inline constexpr std::array<std::uint8_t, 32> kStarterArm64 {
+    0x00, 0x80, 0xb8, 0x52, 0x60, 0x00, 0x80, 0x72, 0x21, 0x00, 0x80, 0xd2, 0x02, 0x00, 0x84, 0xd2, 0x03, 0x00, 0x80, 0xd2,
+    0x02, 0x00, 0x00, 0xd4, 0x7f, 0x20, 0x03, 0xd5, 0xff, 0xff, 0xff, 0x17};
+inline constexpr std::array<std::uint8_t, 28> kStartedArm64 {
+    0xa0, 0x00, 0x38, 0xd5, 0x00, 0x1c, 0x00, 0x12, 0x81, 0x00, 0x00, 0x18, 0x20, 0x00, 0x00, 0xb9, 0x7f, 0x20, 0x03, 0xd5,
+    0xff, 0xff, 0xff, 0x17, 0x00, 0x02, 0x00, 0xd0};
+
+// An access a program makes, in the order it makes them: what is read is answered with `value`.
+struct Step {
+    cpu::Space    space;
+    std::uint64_t address;
+    bool          write;
+    std::uint64_t value;
+};
+
+inline constexpr auto kMemory = cpu::Space::memory;
+inline constexpr auto kPort = cpu::Space::port;
+inline constexpr std::array<Step, 6> kAccessesX86{{{kMemory, 0xd0000100, true, 0x1234}, {kMemory, 0xd0000104, false, 41},
+                                                   {kMemory, 0xd0000108, true, 42}, {kPort, 0x10, true, 0x5a},
+                                                   {kPort, 0x11, false, 0x37}, {kPort, 0x12, true, 0x37}}};
+inline constexpr std::array<Step, 3> kAccessesArm64{{{kMemory, 0xd0000100, true, 0x1234}, {kMemory, 0xd0000104, false, 41},
+                                                     {kMemory, 0xd0000108, true, 42}}};
+
+// What the checks run on one architecture.
+struct Programs {
+    cpu::Mode                     mode;
+    std::span<const std::uint8_t> waits, guest, starter, started;
+    std::span<const Step>         accesses;    // of `guest`, before it takes its interrupt
+    cpu::End                      end;         // how `guest` ends the machine
+    Step                          start;       // the access of `started`, by processor 1
+};
+
+inline constexpr std::array<Programs, 2> kPrograms{{
+    {cpu::Mode::x86_32_protected, kWaitsX86, kGuestX86, kStarterX86, kStartedX86, kAccessesX86, cpu::End::crashed,
+     {kPort, 0x13, true, 1}},
+    {cpu::Mode::arm64_el1, kWaitsArm64, kGuestArm64, kStarterArm64, kStartedArm64, kAccessesArm64, cpu::End::power_off,
+     {kMemory, 0xd0000200, true, 1}},
+}};
 
 // The reply of type T, answering every access that comes before it.
 template <class T, MachineHarness H>
@@ -75,11 +192,11 @@ std::optional<T> expect(H& h) {
     return std::nullopt;
 }
 
-// The hello, a machine refused, and a machine of `processors` made whose memory holds `program` at 0x1000 and
-// `second` at 0x2000.
+// The hello, a machine refused, and a machine of `processors` made whose memory holds what `placed` of the
+// provider's architecture names at 0x1000 and 0x2000. Nothing where a step does not hold.
 template <MachineHarness H>
-bool made(H& h, Report& r, std::span<const std::uint8_t> program, std::uint32_t processors = 1,
-          std::span<const std::uint8_t> second = {}) {
+const Programs* made(H& h, Report& r, std::uint32_t processors,
+                     std::pair<std::span<const std::uint8_t>, std::span<const std::uint8_t>> (*placed)(const Programs&)) {
     const auto hold = [&](bool b, std::string_view what) {
         if (b) ++r.held;
         else r.failed.emplace_back(what);
@@ -87,36 +204,40 @@ bool made(H& h, Report& r, std::span<const std::uint8_t> program, std::uint32_t 
     };
     const auto first = h.receive();
     const auto* hello = first ? std::get_if<cpu::Hello>(&*first) : nullptr;
-    if (!hold(hello && hello->protocol == cpu::kProtocol && !hello->backend.empty() && hello->processors > 0
-                  && hello->memory_bytes >= kGuestMemory && !hello->modes.empty() && hello->processors >= processors,
+    const auto found = !hello ? kPrograms.end()
+                              : std::ranges::find_if(kPrograms, [&](const Programs& p) { return std::ranges::contains(hello->modes, p.mode); });
+    if (!hold(hello && hello->protocol == cpu::kProtocol && !hello->backend.empty() && found != kPrograms.end()
+                  && hello->processors >= processors && hello->memory_bytes >= kGuestMemory,
               "9.4 a provider says first what it can give"))
-        return false;
+        return nullptr;
 
     cpu::Create create{.processors = hello->processors + 1, .memory_bytes = kGuestMemory,
-                       .start = {.mode = cpu::Mode::x86_32_protected, .instruction = 0x1000, .stack = 0x8000}};
+                       .start = {.mode = found->mode, .instruction = 0x1000, .stack = 0x8000}};
     h.memory(kGuestMemory + cpu::kRegisterBytes);
     h.send(create);
     const auto refused = expect<cpu::Refused>(h);
     if (!hold(refused && !refused->reasons.empty(), "9.4 what cannot be given is refused at create, saying why"))
-        return false;
+        return nullptr;
 
     create.processors = processors;
     const auto memory = h.memory(kGuestMemory + cpu::kRegisterBytes);
-    if (!hold(memory.size() == kGuestMemory + cpu::kRegisterBytes, "the harness makes the memory")) return false;
-    const auto placed = [](std::uint8_t b) { return static_cast<std::byte>(b); };
-    std::ranges::transform(program, memory.begin() + 0x1000, placed);
-    std::ranges::transform(second, memory.begin() + 0x2000, placed);
+    if (!hold(memory.size() == kGuestMemory + cpu::kRegisterBytes, "the harness makes the memory")) return nullptr;
+    const auto byte = [](std::uint8_t b) { return static_cast<std::byte>(b); };
+    const auto [low, high] = placed(*found);
+    std::ranges::transform(low, memory.begin() + 0x1000, byte);
+    std::ranges::transform(high, memory.begin() + 0x2000, byte);
     h.send(create);
-    if (!hold(expect<cpu::Created>(h).has_value(), "9.1 a machine that can be given is made")) return false;
+    if (!hold(expect<cpu::Created>(h).has_value(), "9.1 a machine that can be given is made")) return nullptr;
 
     h.send(cpu::Notify{0xd0000050, 4});
-    if (!hold(expect<cpu::Event>(h).has_value(), "9.9 a written address becomes an event")) return false;
+    if (!hold(expect<cpu::Event>(h).has_value(), "9.9 a written address becomes an event")) return nullptr;
     h.send(cpu::Interrupt{5});
-    if (!hold(expect<cpu::Event>(h).has_value(), "9.9 an event becomes an interrupt")) return false;
+    if (!hold(expect<cpu::Event>(h).has_value(), "9.9 an event becomes an interrupt")) return nullptr;
     h.send(cpu::Register{0xd0000060, cpu::RegisterKind::read, 0});
-    if (!hold(expect<cpu::Done>(h).has_value(), "9.9 a register is answered from shared memory")) return false;
+    if (!hold(expect<cpu::Done>(h).has_value(), "9.9 a register is answered from shared memory")) return nullptr;
     h.send(cpu::Register{0xd0000064, cpu::RegisterKind::write_clears, 0});
-    return hold(expect<cpu::Done>(h).has_value(), "9.9 a register is cleared in shared memory");
+    if (!hold(expect<cpu::Done>(h).has_value(), "9.9 a register is cleared in shared memory")) return nullptr;
+    return &*found;
 }
 
 }  // namespace openhal::conformance::detail
@@ -131,9 +252,8 @@ Report check_processors(H& h) {
         if (b) ++r.held;
         else r.failed.emplace_back(what);
     };
-    // cli; hlt; a jump back: a processor that waits for ever.
-    constexpr std::array<std::uint8_t, 4> waits{0xfa, 0xf4, 0xeb, 0xfd};
-    if (!detail::made(h, r, waits)) return r;
+    if (!detail::made(h, r, 1, +[](const detail::Programs& p) { return std::pair{p.waits, std::span<const std::uint8_t>{}}; }))
+        return r;
     h.send(cpu::Register{0xd0000070, cpu::RegisterKind::read, static_cast<std::uint32_t>(cpu::kRegisterBytes)});
     const auto outside = detail::expect<cpu::Refused>(h);
     hold(outside && !outside->reasons.empty(), "9.9 a register outside the shared registers is refused");
@@ -157,12 +277,14 @@ Report check_guest(H& h) {
         else r.failed.push_back(std::move(what));
         return b;
     };
-    if (!detail::made(h, r, detail::kGuest)) return r;
+    const auto* programs = detail::made(h, r, 1, +[](const detail::Programs& p) {
+        return std::pair{p.guest, std::span<const std::uint8_t>{}};
+    });
+    if (!programs) return r;
     const auto memory = h.memory(0);    // the machine's, again
     h.send(cpu::Run{});
 
-    struct Step { cpu::Space space; std::uint64_t address; bool write; std::uint64_t value; };
-    const auto take = [&](const Step& step) {
+    const auto take = [&](const detail::Step& step) {
         const auto message = h.receive();
         const auto* a = message ? std::get_if<cpu::Access>(&*message) : nullptr;
         const bool right = a && a->space == step.space && a->address == step.address && a->write == step.write
@@ -170,18 +292,15 @@ Report check_guest(H& h) {
         if (right) h.send(cpu::Answer{a->processor, step.write ? 0 : step.value});
         return hold(right, std::format("9.6 the access at {:#x} comes back as it was made", step.address));
     };
-    constexpr auto memory_space = cpu::Space::memory;
-    constexpr auto port = cpu::Space::port;
-    for (const Step& step : {Step{memory_space, 0xd0000100, true, 0x1234}, Step{memory_space, 0xd0000104, false, 41},
-                             Step{memory_space, 0xd0000108, true, 42}, Step{port, 0x10, true, 0x5a},
-                             Step{port, 0x11, false, 0x37}, Step{port, 0x12, true, 0x37}})
+    for (const auto& step : programs->accesses)
         if (!take(step)) return r;
     if (!hold(h.wait(0), "9.9 the notify arrives as an event, not as an access")) return r;
     std::atomic_ref<std::uint32_t>(*reinterpret_cast<std::uint32_t*>(memory.data() + detail::kGuestMemory)).store(1);
     if (!hold(h.signal(1), "9.9 the interrupt's event takes a signal")) return r;
-    if (!take({memory_space, 0xd0000108, true, 1}) || !take({memory_space, 0xd000010c, true, 0})) return r;
+    if (!take({detail::kMemory, 0xd0000108, true, 1}) || !take({detail::kMemory, 0xd000010c, true, 0})) return r;
     const auto ended = detail::expect<cpu::Ended>(h);
-    hold(ended && ended->how == cpu::End::crashed, "9.2 a triple fault ends the machine as crashed");
+    hold(ended && ended->how == programs->end,
+         std::format("9.2 the program's end is said as it ended: {}", cpu::name_of(programs->end)));
     return r;
 }
 
@@ -195,11 +314,13 @@ Report check_start(H& h) {
         else r.failed.emplace_back(what);
         return b;
     };
-    if (!detail::made(h, r, detail::kStarter, 2, detail::kStarted)) return r;
+    const auto* programs = detail::made(h, r, 2, +[](const detail::Programs& p) { return std::pair{p.starter, p.started}; });
+    if (!programs) return r;
     h.send(cpu::Run{});
     const auto message = h.receive();
     const auto* a = message ? std::get_if<cpu::Access>(&*message) : nullptr;
-    if (!hold(a && a->processor == 1 && a->space == cpu::Space::port && a->address == 0x13 && a->write && a->value == 1,
+    const auto& step = programs->start;
+    if (!hold(a && a->processor == 1 && a->space == step.space && a->address == step.address && a->write && a->value == step.value,
               "9.2 a processor that is started runs, and knows its number"))
         return r;
     h.send(cpu::Answer{a->processor, 0});
