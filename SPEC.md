@@ -195,7 +195,18 @@ interrupt. [MACHINE-PROFILE-BOOT]
 
 8.4 **Interrupts and timers.** The architecture's standard interrupt
 controller and timer, provided by the processors' provider; the guest needs no
-driver written for this machine. [MACHINE-PROFILE-BOOT]
+driver written for this machine. What is where on x86_64:
+
+- a local APIC for each processor, at 0xfee00000;
+- an I/O APIC at 0xfec00000 with 24 lines, line n its pin n, which a device's
+  interrupt raises;
+- an 8254 at ports 0x40 to 0x43, whose channel 0 raises line 0 and whose
+  channel 2 has its gate and its output in port 0x61, by which a kernel
+  calibrates its clock;
+- the pair of 8259's ports, at which a kernel masks them; no interrupt is
+  promised through them.
+
+[MACHINE-PROFILE-BOOT]
 
 8.5 **Required devices**, each driven as virtio over mmio: a console; a random
 source; the root, read-only, and one writable directory, both shared as
@@ -262,7 +273,9 @@ and Windows each map onto them. [EXEC-CONTEXT-CAPS]
 9.2 **The first processor's initial state** is a mode, an instruction pointer,
 a stack pointer, two arguments, and in long mode a page table and a descriptor
 table. The other processors wait until the guest starts them, the
-architecture's way. [EXEC-CONTEXT-CAPS]
+architecture's way (on x86_64 an INIT and a start-up through the local APIC),
+and each knows its number, from 0 in the order of creation (on x86_64 the local
+APIC's, which CPUID tells). [EXEC-CONTEXT-CAPS]
 
 | Mode | Instruction, stack | Argument 0, 1 | Segments |
 |---|---|---|---|

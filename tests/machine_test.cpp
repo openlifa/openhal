@@ -146,6 +146,8 @@ int main() {
         expect(eq(failed("stop"), std::string("9.5")));
         Pretended runs_nothing;
         expect(!conformance::check_guest(runs_nothing).ok());
+        Pretended starts_nothing;
+        expect(!conformance::check_start(starts_nothing).ok());
     };
 
     "a device is checked"_test = [] {

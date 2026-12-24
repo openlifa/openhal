@@ -50,6 +50,17 @@ inline constexpr std::array<std::uint8_t, 260> kGuest {
 
 inline constexpr std::uint64_t kGuestMemory = 2u << 20;
 
+// The programs of `check_start`, both started by `check_start`'s machine. The first processor, at 0x1000
+// in 32-bit protected mode, sends every other an INIT and a start-up (vector 2) through its local APIC and
+// halts.
+inline constexpr std::array<std::uint8_t, 41> kStarter {
+    0xfa, 0xc7, 0x05, 0xf0, 0x00, 0xe0, 0xfe, 0xff, 0x01, 0x00, 0x00, 0xc7, 0x05, 0x00, 0x03, 0xe0, 0xfe, 0x00, 0x45, 0x0c,
+    0x00, 0xb9, 0x00, 0x00, 0x10, 0x00, 0xe2, 0xfe, 0xc7, 0x05, 0x00, 0x03, 0xe0, 0xfe, 0x02, 0x46, 0x0c, 0x00, 0xf4, 0xeb,
+    0xfd};
+// The second, at 0x2000 in real mode, writes its number (CPUID leaf 1, EBX bits 31 to 24) to port 0x13.
+inline constexpr std::array<std::uint8_t, 20> kStarted {
+    0x66, 0xb8, 0x01, 0x00, 0x00, 0x00, 0x0f, 0xa2, 0x66, 0xc1, 0xeb, 0x18, 0x88, 0xd8, 0xe6, 0x13, 0xfa, 0xf4, 0xeb, 0xfd};
+
 // The reply of type T, answering every access that comes before it.
 template <class T, MachineHarness H>
 std::optional<T> expect(H& h) {
@@ -64,9 +75,11 @@ std::optional<T> expect(H& h) {
     return std::nullopt;
 }
 
-// The hello, a machine refused, and a machine made whose memory holds `program` at 0x1000.
+// The hello, a machine refused, and a machine of `processors` made whose memory holds `program` at 0x1000 and
+// `second` at 0x2000.
 template <MachineHarness H>
-bool made(H& h, Report& r, std::span<const std::uint8_t> program) {
+bool made(H& h, Report& r, std::span<const std::uint8_t> program, std::uint32_t processors = 1,
+          std::span<const std::uint8_t> second = {}) {
     const auto hold = [&](bool b, std::string_view what) {
         if (b) ++r.held;
         else r.failed.emplace_back(what);
@@ -75,7 +88,7 @@ bool made(H& h, Report& r, std::span<const std::uint8_t> program) {
     const auto first = h.receive();
     const auto* hello = first ? std::get_if<cpu::Hello>(&*first) : nullptr;
     if (!hold(hello && hello->protocol == cpu::kProtocol && !hello->backend.empty() && hello->processors > 0
-                  && hello->memory_bytes >= kGuestMemory && !hello->modes.empty(),
+                  && hello->memory_bytes >= kGuestMemory && !hello->modes.empty() && hello->processors >= processors,
               "9.4 a provider says first what it can give"))
         return false;
 
@@ -87,10 +100,12 @@ bool made(H& h, Report& r, std::span<const std::uint8_t> program) {
     if (!hold(refused && !refused->reasons.empty(), "9.4 what cannot be given is refused at create, saying why"))
         return false;
 
-    create.processors = 1;
+    create.processors = processors;
     const auto memory = h.memory(kGuestMemory + cpu::kRegisterBytes);
     if (!hold(memory.size() == kGuestMemory + cpu::kRegisterBytes, "the harness makes the memory")) return false;
-    std::ranges::transform(program, memory.begin() + 0x1000, [](std::uint8_t b) { return static_cast<std::byte>(b); });
+    const auto placed = [](std::uint8_t b) { return static_cast<std::byte>(b); };
+    std::ranges::transform(program, memory.begin() + 0x1000, placed);
+    std::ranges::transform(second, memory.begin() + 0x2000, placed);
     h.send(create);
     if (!hold(expect<cpu::Created>(h).has_value(), "9.1 a machine that can be given is made")) return false;
 
@@ -167,6 +182,30 @@ Report check_guest(H& h) {
     if (!take({memory_space, 0xd0000108, true, 1}) || !take({memory_space, 0xd000010c, true, 0})) return r;
     const auto ended = detail::expect<cpu::Ended>(h);
     hold(ended && ended->how == cpu::End::crashed, "9.2 a triple fault ends the machine as crashed");
+    return r;
+}
+
+// A machine of two processors (§9.2): the second waits until the first starts it, the architecture's way,
+// and then runs as processor 1.
+template <MachineHarness H>
+Report check_start(H& h) {
+    Report r;
+    const auto hold = [&](bool b, std::string_view what) {
+        if (b) ++r.held;
+        else r.failed.emplace_back(what);
+        return b;
+    };
+    if (!detail::made(h, r, detail::kStarter, 2, detail::kStarted)) return r;
+    h.send(cpu::Run{});
+    const auto message = h.receive();
+    const auto* a = message ? std::get_if<cpu::Access>(&*message) : nullptr;
+    if (!hold(a && a->processor == 1 && a->space == cpu::Space::port && a->address == 0x13 && a->write && a->value == 1,
+              "9.2 a processor that is started runs, and knows its number"))
+        return r;
+    h.send(cpu::Answer{a->processor, 0});
+    h.send(cpu::Stop{});
+    const auto ended = detail::expect<cpu::Ended>(h);
+    hold(ended && ended->how == cpu::End::stopped, "9.5 a machine of two processors stops");
     return r;
 }
 
