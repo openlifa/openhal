@@ -1,5 +1,6 @@
-// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.14) -- what the machine gives it,
-// what it is asked, and the file service a shared directory is answered by.
+// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.15) -- what the machine gives it,
+// what it is asked, and the services it is answered by: a file service a shared directory, a disk a block
+// device.
 export module openhal.device;
 
 import std;
@@ -77,5 +78,32 @@ concept FileService = requires(S& s, std::span<const Bytes> request, std::span<c
 // within the submission too.
 using Done = std::function<void(std::size_t length)>;
 using Submit = std::function<void(std::span<const Bytes> request, std::span<const MutableBytes> reply, Done done)>;
+
+// What a block device asks of its disk (§9.15): bytes at an offset, both whole sectors of 512 bytes and
+// within the disk's size.
+struct Transfer {
+    enum class Kind { read, write, flush, discard };
+    Kind          kind { Kind::read };
+    std::uint64_t offset { 0 };
+    std::uint64_t length { 0 };
+    // `length` bytes to be filled (read) or kept (write), the device's own; empty otherwise.
+    std::span<std::byte> data;
+};
+// How a block device asks: the transfer, its bytes kept until `moved`, which is called once with whether it
+// was done, from any context: from within the submission too.
+using Moved = std::function<void(bool done)>;
+using Move = std::function<void(const Transfer& transfer, Moved moved)>;
+
+// A disk that answers where it is asked, and may be called from several threads. A read or a write moves
+// all of `bytes` or says it did not; `flush` keeps what was written before it; `discard` says that the
+// content is no longer needed, and may do nothing.
+template <class D>
+concept Disk = requires(D& d, std::uint64_t at, std::uint64_t length, MutableBytes into, Bytes from) {
+    { d.size() } -> std::same_as<std::uint64_t>;
+    { d.read(at, into) } -> std::same_as<bool>;
+    { d.write(at, from) } -> std::same_as<bool>;
+    { d.flush() } -> std::same_as<bool>;
+    { d.discard(at, length) } -> std::same_as<bool>;
+};
 
 }  // namespace openhal::device

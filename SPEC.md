@@ -229,9 +229,9 @@ interrupt). It is for early output, one byte at a time: what a kernel says befor
 it has drivers. A machine gives a virtio console for everything after.
 [MACHINE-PROFILE-DEVICES]
 
-8.6 **Optional devices:** network, block, display, input, sound, gpu (0.5:
-virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the protocol
-§11 carries in the HAL view). Each is a named capability.
+8.6 **Optional devices:** network, block (§9.15), display, input, sound, gpu
+(0.5: virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the
+protocol §11 carries in the HAL view). Each is a named capability.
 
 8.7 **Sharing directories** uses virtio-fs, which every Linux kernel built for
 a machine has; a share's tag is at most 36 bytes. Its requests are FUSE's,
@@ -400,6 +400,23 @@ contexts of its own, so that a slow request holds back neither the other devices
 nor the machine. What is submitted is the device's own copy: a service never
 touches the guest's memory. A device that was reset or detached meanwhile, or whose
 queue the guest took down, writes nothing of the reply. [MACHINE-DEVICE]
+
+9.15 **A block device** (virtio-blk) is a disk of a size in sectors of 512
+bytes, read-only where it is so given. The guest reads, writes, flushes,
+discards and writes zeroes, and reads a name of at most 20 bytes. What reaches
+beyond the end, is not whole sectors or writes a read-only disk is answered as
+an I/O error, and reaches no disk. The device asks its disk as §9.14 does its
+file service, submitted and answered from any context:
+
+```cpp
+struct Transfer { Kind kind;  /* read, write, flush, discard */
+                  std::uint64_t offset, length; std::span<std::byte> data; };
+void move(const Transfer&, std::function<void(bool done)> moved);
+```
+
+The bytes are the device's own. Writing zeroes is a write of zeroes; a discard
+says only that the content is no longer needed. A flush keeps what was answered
+before it was submitted. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
