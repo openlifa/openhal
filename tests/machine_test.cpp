@@ -22,7 +22,8 @@ struct Pretended {
 
     Pretended(std::string what = "") : broken(std::move(what)) {
         if (broken != "hello") replies.push_back(cpu::Hello{.backend = "none", .processors = 2, .memory_bytes = 1ull << 30,
-                                                            .modes = {broken == "arm64" ? cpu::Mode::arm64_el1 : cpu::Mode::x86_32_protected}});
+                                                            .modes = {broken == "arm64" ? cpu::Mode::arm64_el1 : cpu::Mode::x86_32_protected},
+                                                            .counter_hz = broken == "counter" ? 1000u : broken == "counts" ? 2'500'000'000u : 0u});
     }
     std::span<std::byte> memory(std::uint64_t bytes) {
         if (bytes) mapped.assign(static_cast<std::size_t>(bytes), std::byte{0});
@@ -83,7 +84,7 @@ struct Stubborn : Header {
 
 std::vector<cpu::Message> every_message() {
     return {cpu::Hello{.backend = "kvm", .processors = 8, .memory_bytes = 1ull << 40,
-                       .modes = {cpu::Mode::x86_64_long, cpu::Mode::x86_32_protected}, .hardware = true},
+                       .modes = {cpu::Mode::x86_64_long, cpu::Mode::x86_32_protected}, .hardware = true, .counter_hz = 2'500'000'000},
             cpu::Create{.processors = 3, .memory_bytes = 1 << 20, .start = {.instruction = 7, .stack = 8, .argument1 = 9, .descriptor_limit = 31}},
             cpu::Created{}, cpu::Refused{{"one", "two"}}, cpu::Notify{0xd0000050, 4}, cpu::Interrupt{5},
             cpu::Register{0x60, cpu::RegisterKind::write_clears, 4}, cpu::Event{}, cpu::Done{}, cpu::Run{}, cpu::Pause{},
@@ -140,6 +141,12 @@ int main() {
         expect(provider.mapped[0x1000] == std::byte{0xdf}) << "the arm64 program is the one placed";
     };
 
+    "a provider that knows how fast its counter counts passes too"_test = [] {
+        Pretended provider{"counts"};
+        const auto report = conformance::check_processors(provider);
+        expect(report.ok()) << (report.failed.empty() ? "" : report.failed.front());
+    };
+
     "each clause has a provider that breaks it"_test = [] {
         const auto failed = [](std::string broken) {
             Pretended provider{broken};
@@ -149,6 +156,7 @@ int main() {
         expect(eq(failed("hello"), std::string("9.4")));
         expect(eq(failed("refuse"), std::string("9.4")));
         expect(eq(failed("outside"), std::string("9.9")));
+        expect(eq(failed("counter"), std::string("9.9")));
         expect(eq(failed("pause"), std::string("9.5")));
         expect(eq(failed("stop"), std::string("9.5")));
         Pretended runs_nothing;

@@ -341,7 +341,11 @@ registers are 32-bit words in memory both share, which the provider reads and
 clears itself. `access` crosses the connection, and in a machine of §8 does so
 only while the guest sets its devices up, and for the serial port and ending.
 A provider that can give no machine where it runs says `refused` in place of
-`hello`, and ends. [EXEC-CONTEXT-CAPS]
+`hello`, and ends. `hello` says how often a second the guest's time stamp
+counter counts, where the provider knows it, and 0 where it does not or where a
+guest reads it from its own registers (arm64's `CNTFRQ_EL0`). A guest that
+cannot measure it, because a read of a timer chip leaves the guest and takes
+too long, is told it by whoever starts it. [EXEC-CONTEXT-CAPS]
 
 9.10 **Memory** is one file with no name, made by the machine and given with
 `create`: the guest's memory (the part below 3 GiB, then the rest), followed
@@ -358,7 +362,7 @@ most 4096 bytes. A receiver ends the conversation at a message it cannot read.
 
 | No. | Message | From | Fields | Answered by |
 |---|---|---|---|---|
-| 1 | hello | provider, first and unasked | protocol u32 (1), backend string, processors u32, memory u64, modes list, hardware | — |
+| 1 | hello | provider, first and unasked | protocol u32 (1), backend string, processors u32, memory u64, modes list, hardware, counter frequency u64 (in hertz) | — |
 | 2 | create (+ memory file) | machine | processors u32, memory u64, mode, instruction, stack, argument0, argument1, page table, descriptor table u64, descriptor limit u32 | created (3) or refused (4) |
 | 3 | created | provider | — | — |
 | 4 | refused | provider | reasons list of strings | — |

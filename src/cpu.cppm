@@ -49,6 +49,9 @@ struct Hello {
     std::uint64_t     memory_bytes { 0 };
     std::vector<Mode> modes;                   // the initial states it can start in
     bool              hardware { false };      // the guest runs on the processor itself
+    // How often a second the guest's time stamp counter counts; 0 where the provider does not know, and
+    // where a guest reads it from its own registers (arm64).
+    std::uint64_t     counter_hz { 0 };
 };
 struct Create {                                // + the memory file
     std::uint32_t processors { 1 };
@@ -102,7 +105,7 @@ namespace {
 template <class T, class F>
 void members(T& m, F&& f) {
     using M = std::remove_const_t<T>;
-    if constexpr (std::is_same_v<M, Hello>) f(m.protocol, m.backend, m.processors, m.memory_bytes, m.modes, m.hardware);
+    if constexpr (std::is_same_v<M, Hello>) f(m.protocol, m.backend, m.processors, m.memory_bytes, m.modes, m.hardware, m.counter_hz);
     else if constexpr (std::is_same_v<M, Create>)
         f(m.processors, m.memory_bytes, m.start.mode, m.start.instruction, m.start.stack, m.start.argument0,
           m.start.argument1, m.start.page_table, m.start.descriptor_table, m.start.descriptor_limit);

@@ -210,6 +210,10 @@ const Programs* made(H& h, Report& r, std::uint32_t processors,
                   && hello->processors >= processors && hello->memory_bytes >= kGuestMemory,
               "9.4 a provider says first what it can give"))
         return nullptr;
+    // A frequency is said or it is not. A guest believes the one it is told, so one that is said is a counter's.
+    if (!hold(hello->counter_hz == 0 || (hello->counter_hz >= 1'000'000 && hello->counter_hz <= 100'000'000'000),
+              "9.9 a counter's frequency that is said lies between 1 MHz and 100 GHz"))
+        return nullptr;
 
     cpu::Create create{.processors = hello->processors + 1, .memory_bytes = kGuestMemory,
                        .start = {.mode = found->mode, .instruction = 0x1000, .stack = 0x8000}};
