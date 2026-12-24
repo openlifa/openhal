@@ -1,4 +1,4 @@
-// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.16) -- what the machine gives it,
+// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.17) -- what the machine gives it,
 // what it is asked, and the services it is answered by: a file service a shared directory, a disk a block
 // device.
 export module openhal.device;
@@ -109,5 +109,15 @@ concept Disk = requires(D& d, std::uint64_t at, std::uint64_t length, MutableByt
 // Where a network device's frames from the guest go (§9.16): an Ethernet frame without its checksum, the
 // function's to read until it returns.
 using SendFrame = std::function<void(Bytes frame)>;
+
+// One event of an input device (§9.17), as Linux's input layer and virtio-input have it: a type (a key, an
+// absolute axis, a wheel), which one, and its value.
+struct InputEvent {
+    std::uint16_t type { 0 };
+    std::uint16_t code { 0 };
+    std::int32_t  value { 0 };
+};
+// What the absolute axes of a pointer and of a touch screen run to, from 0, whatever the size of a display.
+inline constexpr std::int32_t kAxisMost = 32767;
 
 }  // namespace openhal::device

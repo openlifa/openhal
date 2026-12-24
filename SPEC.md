@@ -229,7 +229,7 @@ interrupt). It is for early output, one byte at a time: what a kernel says befor
 it has drivers. A machine gives a virtio console for everything after.
 [MACHINE-PROFILE-DEVICES]
 
-8.6 **Optional devices:** network (§9.16), block (§9.15), display, input, sound, gpu
+8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display, sound, gpu
 (0.5: virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the
 protocol §11 carries in the HAL view). Each is a named capability.
 
@@ -425,6 +425,18 @@ device's own; one shorter than an Ethernet header or longer than the MTU with
 its header is dropped. A frame for the guest is given by a call that says
 whether the guest had room for it, and its owner is told when a guest that had
 none gives some. Neither call waits. [MACHINE-DEVICE]
+
+9.17 **An input device** (virtio-input) is a keyboard, an absolute pointer or a
+touch screen, and says which in its configuration space: a name, the events it
+can give and the range of each absolute axis. Its events are those of Linux's
+input layer. A keyboard gives keys, and the guest repeats one that is held. A
+pointer gives a position on two axes from 0 to 32767, three buttons and two more,
+and wheels. A touch screen gives contacts in ten slots, each with a position on
+the same axes. Its owner gives the events of one report by a call that gives all
+of them or none, and ends the report itself; the call says when the guest had no
+room for the report, and the owner is told when it has. Neither waits. What the
+guest says to the device, the lights of a keyboard, is taken and dropped.
+[MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
