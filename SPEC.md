@@ -568,7 +568,10 @@ driver and speaks to one user over one message connection (openkal.conn, with
 handles); a user is one program, and whatever it made in the driver goes when the
 connection does. Which GPUs there are is what the commands answer: a provider
 shows those its user was granted (§12), and what the grant leaves out is not there.
-[GPU-CONNECTION]
+A user starts its provider with one end of the connection as the provider's input.
+One that may not is given a name at which whoever granted the GPU listens, and has
+a provider serve each connection made there. The variable `OPENHAL_GPU` says which:
+the path of the provider, or `local:` and the path of the name. [GPU-CONNECTION]
 
 11.3 The provider speaks first. `hello` names the format of the commands it takes,
 that format's version, the version of Khronos' registry it knows, and the
