@@ -97,6 +97,13 @@ std::expected<Message, std::string> decode(std::span<const std::byte> bytes);
 
 module :private;
 
+import openhal.wire;
+
+template <> struct openhal::wire::Range<openhal::cpu::Mode> { static constexpr auto first = cpu::Mode::x86_64_long, last = cpu::Mode::arm64_el1; };
+template <> struct openhal::wire::Range<openhal::cpu::Space> { static constexpr auto first = cpu::Space::memory, last = cpu::Space::port; };
+template <> struct openhal::wire::Range<openhal::cpu::RegisterKind> { static constexpr auto first = cpu::RegisterKind::read, last = cpu::RegisterKind::write_clears; };
+template <> struct openhal::wire::Range<openhal::cpu::End> { static constexpr auto first = cpu::End::power_off, last = cpu::End::fault; };
+
 namespace openhal::cpu {
 
 namespace {
@@ -116,79 +123,6 @@ void members(T& m, F&& f) {
     else if constexpr (std::is_same_v<M, Access>) f(m.processor, m.space, m.address, m.size, m.write, m.value);
     else if constexpr (std::is_same_v<M, Answer>) f(m.processor, m.value);
     else if constexpr (std::is_same_v<M, Ended>) f(m.how, m.reason);
-}
-
-// Numbers are little-endian; a byte string and a list are a 32-bit count and then their elements.
-struct Writer {
-    std::vector<std::byte> out;
-
-    void number(std::uint64_t value, int bytes) {
-        for (int i = 0; i < bytes; ++i) out.push_back(static_cast<std::byte>(value >> (8 * i)));
-    }
-    void put(std::uint32_t v) { number(v, 4); }
-    void put(std::uint64_t v) { number(v, 8); }
-    void put(bool v) { number(v, 1); }
-    template <class E> requires std::is_enum_v<E> void put(E v) { number(static_cast<std::uint32_t>(v), 4); }
-    void put(const std::string& v) {
-        put(static_cast<std::uint32_t>(v.size()));
-        for (const char c : v) out.push_back(static_cast<std::byte>(c));
-    }
-    template <class T> void put(const std::vector<T>& v) {
-        put(static_cast<std::uint32_t>(v.size()));
-        for (const auto& element : v) put(element);
-    }
-};
-
-struct Reader {
-    std::span<const std::byte> in;
-    bool                       good { true };
-
-    std::uint64_t number(int bytes) {
-        if (in.size() < static_cast<std::size_t>(bytes)) { good = false; in = {}; return 0; }
-        std::uint64_t value = 0;
-        for (int i = bytes; i > 0; --i) value = value << 8 | std::to_integer<std::uint64_t>(in[static_cast<std::size_t>(i - 1)]);
-        in = in.subspan(static_cast<std::size_t>(bytes));
-        return value;
-    }
-    void get(std::uint32_t& v) { v = static_cast<std::uint32_t>(number(4)); }
-    void get(std::uint64_t& v) { v = number(8); }
-    void get(bool& v) { v = number(1) != 0; }
-    void get(Mode& v) { v = named<Mode>(1, 3); }
-    void get(Space& v) { v = named<Space>(1, 2); }
-    void get(RegisterKind& v) { v = named<RegisterKind>(1, 2); }
-    void get(End& v) { v = named<End>(1, 5); }
-    void get(std::string& v) {
-        const auto n = count();
-        v.clear();
-        for (std::size_t i = 0; i < n; ++i) v.push_back(static_cast<char>(number(1)));
-    }
-    template <class T> void get(std::vector<T>& v) {
-        const auto n = count();
-        v.clear();
-        for (std::size_t i = 0; i < n && good; ++i) get(v.emplace_back());
-    }
-
-private:
-    template <class E> E named(std::uint32_t first, std::uint32_t last) {
-        const auto v = static_cast<std::uint32_t>(number(4));
-        if (v < first || v > last) good = false;
-        return static_cast<E>(v);
-    }
-    // Every element takes at least one byte, so a count beyond what is left is not a count.
-    std::size_t count() {
-        const auto n = static_cast<std::size_t>(number(4));
-        if (n > in.size()) { good = false; return 0; }
-        return n;
-    }
-};
-
-template <std::size_t I = 0>
-std::optional<Message> empty_of(std::uint32_t kind) {
-    if constexpr (I < std::variant_size_v<Message>) {
-        if (kind == I + 1) return Message{std::in_place_index<I>};
-        return empty_of<I + 1>(kind);
-    }
-    return std::nullopt;
 }
 
 }  // namespace
@@ -214,27 +148,18 @@ std::string_view name_of(Mode mode) {
 }
 
 std::vector<std::byte> encode(const Message& message) {
-    Writer writer;
-    writer.put(static_cast<std::uint32_t>(message.index() + 1));
-    std::visit([&](const auto& m) { members(m, [&](const auto&... each) { (writer.put(each), ...); }); }, message);
+    auto bytes = wire::encode(message, [](const auto& m, auto&& f) { members(m, f); });
     // Reasons are for a person: the last are left out before a message grows beyond a receiver's room.
-    if (const auto* refused = std::get_if<Refused>(&message); refused && writer.out.size() > kMaxMessage) {
+    if (const auto* refused = std::get_if<Refused>(&message); refused && bytes.size() > kMaxMessage) {
         Refused shorter {*refused};
         shorter.reasons.pop_back();
         return encode(shorter);
     }
-    return writer.out;
+    return bytes;
 }
 
 std::expected<Message, std::string> decode(std::span<const std::byte> bytes) {
-    Reader reader {bytes};
-    std::uint32_t kind = 0;
-    reader.get(kind);
-    auto message = empty_of(kind);
-    if (!reader.good || !message) return std::unexpected(std::format("a message of an unknown kind ({})", kind));
-    std::visit([&](auto& m) { members(m, [&](auto&... each) { (reader.get(each), ...); }); }, *message);
-    if (!reader.good || !reader.in.empty()) return std::unexpected(std::format("a malformed message of kind {}", kind));
-    return *std::move(message);
+    return wire::decode<Message>(bytes, [](auto& m, auto&& f) { members(m, f); });
 }
 
 }  // namespace openhal::cpu
