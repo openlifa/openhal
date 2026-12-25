@@ -2,8 +2,8 @@
 
 Devices, as a program and as a machine sees them: which there are, what each can do, and how one is given.
 
-A standard of [OpenLifa](https://github.com/openlifa), for GPUs, displays, input, audio, terminals, and the processors and
-devices of a virtual machine. The specification, and its interfaces as C++ modules.
+A standard of [OpenLifa](https://github.com/openlifa): one model for every device, a class each for displays, input, sound,
+GPUs, terminals and disks, and a virtual machine's processors and devices. The specification, and its C++ modules.
 
 [![CI](https://github.com/openlifa/openhal/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openhal/actions/workflows/ci.yml)
 [![spec](https://img.shields.io/badge/spec-0.7%20draft-blue)](SPEC.md)
@@ -28,9 +28,11 @@ void show(const S& source) {
 
 | Path | What it holds |
 |---|---|
-| [SPEC.md](SPEC.md) | the specification (normative): devices a program uses; the machine a kernel boots on; devices given |
-| [src/](src/) | the modules: `openhal`, `openhal.audio`, `.display`, `.disk`, `.cpu`, `.gpu`, `.device`, `.terminal`, and `openhal.conformance` |
-| [tests/](tests/) | the conformance checks, against implementations that break their clauses |
+| [SPEC.md](SPEC.md) | the specification (normative): the model of a device, its classes, the machine a kernel boots on, devices given |
+| [src/common/](src/common/) | what is the same for every device: `openhal`, `openhal.provider`, `openhal.wire` |
+| [src/devices/](src/devices/) | a class each: `openhal.display`, `.input`, `.audio`, `.gpu`, `.terminal`, `.disk` |
+| [src/machine/](src/machine/) | a virtual machine's side: `openhal.cpu`, `openhal.machine` |
+| [tests/cts/](tests/cts/) | the conformance suite, a package of its own (`openhal-conformance`) for an implementation's tests |
 
 ## What it is not
 
@@ -40,7 +42,7 @@ void show(const S& source) {
 ## Build and test
 
 ```bash
-mcpp test
+mcpp test --workspace
 ```
 
 ## License

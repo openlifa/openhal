@@ -14,15 +14,18 @@ struct Report {
     int held { 0 };
     std::vector<std::string> failed;    // one line per clause that did not hold
     bool ok() const { return failed.empty(); }
+    // Counts a clause that held, or writes down that it did not; whether it did.
+    bool hold(bool holds, std::string_view what) {
+        if (holds) ++held;
+        else failed.emplace_back(what);
+        return holds;
+    }
 };
 
 template <Source S>
 Report check(const S& source) {
     Report r;
-    const auto hold = [&](bool b, std::string what) {
-        if (b) ++r.held;
-        else r.failed.push_back(std::move(what));
-    };
+    const auto hold = [&](bool b, std::string_view what) { r.hold(b, what); };
     hold(!std::string_view(source.name()).empty(), "4.1 a source names itself");
     for (const auto kind : kKinds) {
         const auto first = source.list(kind);
@@ -52,10 +55,7 @@ Report check(const S& source) {
 template <Granter G>
 Report check_grants(G& granter, const std::vector<GrantRequest>& requests) {
     Report r;
-    const auto hold = [&](bool b, std::string what) {
-        if (b) ++r.held;
-        else r.failed.push_back(std::move(what));
-    };
+    const auto hold = [&](bool b, std::string_view what) { r.hold(b, what); };
     for (const auto& q : requests) {
         const auto answer = granter.grant(q);
         if (!answer) {

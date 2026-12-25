@@ -1,8 +1,10 @@
-# openhal -- devices: which GPUs, displays, audio endpoints and input devices a machine has, what
-# each can do, and how one is given to a holder. The specification is SPEC.md; this package declares
-# it in C++ modules (`openhal`, `openhal.audio`, `openhal.display`, `openhal.disk`, `openhal.cpu`, `openhal.gpu`,
-# `openhal.device`, `openhal.terminal`, `openhal.conformance` and its parts). Standard library only;
-# implementations are packages of their own.
+# openhal -- devices: which there are, what each can do, and how one is given to a holder. The specification is SPEC.md; this
+# package declares it in C++ modules, in src/common (what is the same for every device), src/devices (a class each) and
+# src/machine (a virtual machine's side). Standard library only; implementations are packages of their own, and hold
+# themselves to tests/cts.
+[workspace]
+members = ["tests/cts"]
+
 [package]
 namespace   = "openlifa"
 name        = "openhal"
@@ -14,6 +16,9 @@ repo        = "https://github.com/openlifa/openhal"
 
 [targets.openhal]
 kind = "lib"
+
+[test]
+discover = ["tests/*.cpp"]
 
 [dev-dependencies]
 boost-ext.ut = "2.3.1"

@@ -197,11 +197,7 @@ std::optional<T> expect(H& h) {
 template <MachineHarness H>
 const Programs* made(H& h, Report& r, std::uint32_t processors,
                      std::pair<std::span<const std::uint8_t>, std::span<const std::uint8_t>> (*placed)(const Programs&)) {
-    const auto hold = [&](bool b, std::string_view what) {
-        if (b) ++r.held;
-        else r.failed.emplace_back(what);
-        return b;
-    };
+    const auto hold = [&](bool b, std::string_view what) { return r.hold(b, what); };
     const auto first = h.receive();
     const auto* hello = first ? std::get_if<cpu::Hello>(&*first) : nullptr;
     const auto found = !hello ? kPrograms.end()
@@ -326,11 +322,7 @@ Report check_guest(H& h) {
 template <MachineHarness H>
 Report check_start(H& h) {
     Report r;
-    const auto hold = [&](bool b, std::string_view what) {
-        if (b) ++r.held;
-        else r.failed.emplace_back(what);
-        return b;
-    };
+    const auto hold = [&](bool b, std::string_view what) { return r.hold(b, what); };
     const auto* programs = detail::made(h, r, 2, +[](const detail::Programs& p) { return std::pair{p.starter, p.started}; });
     if (!programs) return r;
     h.send(cpu::Run{});

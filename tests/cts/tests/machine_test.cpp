@@ -1,12 +1,12 @@
-// openhal part two: the messages of the execution context and what the checks of processors and devices
-// hold, against a pretended provider and device that keep the specification and others that break it.
+// What the checks of processors and of a machine's devices hold (§9), against a pretended provider and device that keep the
+// specification and others that break it.
 import std;
 import boost.ut;
 import openhal.conformance;
 import openhal.conformance.cpu;
-import openhal.conformance.device;
+import openhal.conformance.machine;
 import openhal.cpu;
-import openhal.device;
+import openhal.machine;
 
 using namespace boost::ut;
 using namespace openhal;
@@ -63,12 +63,12 @@ struct Pretended {
 static_assert(conformance::MachineHarness<Pretended>);
 
 // A device that is a virtio-mmio header and nothing behind it.
-struct Header : device::Device {
+struct Header : machine::Device {
     bool bad_magic { false };
-    device::Description describe() const override {
+    machine::Description describe() const override {
         return {.name = "random", .hardware_id = "LNRO0005", .notify = 0x50, .interrupt_status = 0x60, .interrupt_ack = 0x64};
     }
-    void attach(device::Memory, device::Line) override {}
+    void attach(machine::Memory, machine::Line) override {}
     void read(std::uint64_t offset, std::span<std::byte> into) override {
         const std::uint32_t value = offset == 0 ? (bad_magic ? 0u : 0x74726976u) : offset == 4 ? 2 : offset == 8 ? 4 : offset == 0x10 ? 1 : 0;
         for (std::size_t i = 0; i < into.size(); ++i) into[i] = static_cast<std::byte>(i < 4 ? value >> (8 * i) : 0);
@@ -80,58 +80,16 @@ struct Header : device::Device {
 
 // One that goes on writing the memory it was given after it is detached.
 struct Stubborn : Header {
-    device::Memory memory;
-    void attach(device::Memory given, device::Line) override { memory = given; }
+    machine::Memory memory;
+    void attach(machine::Memory given, machine::Line) override { memory = given; }
     void notify() override {
         if (const auto first = memory.at(0, 1)) (*first)[0] = static_cast<std::byte>(std::to_integer<int>((*first)[0]) + 1);
     }
 };
 
-std::vector<cpu::Message> every_message() {
-    return {cpu::Hello{.backend = "kvm", .processors = 8, .memory_bytes = 1ull << 40,
-                       .modes = {cpu::Mode::x86_64_long, cpu::Mode::x86_32_protected}, .hardware = true, .counter_hz = 2'500'000'000},
-            cpu::Create{.processors = 3, .memory_bytes = 1 << 20, .start = {.instruction = 7, .stack = 8, .argument1 = 9, .descriptor_limit = 31}},
-            cpu::Created{}, cpu::Refused{{"one", "two"}}, cpu::Notify{0xd0000050, 4}, cpu::Interrupt{5},
-            cpu::Register{0x60, cpu::RegisterKind::write_clears, 4}, cpu::Event{}, cpu::Done{}, cpu::Run{}, cpu::Pause{},
-            cpu::Paused{}, cpu::Stop{}, cpu::Access{.processor = 1, .space = cpu::Space::port, .address = 0x3f8, .size = 1, .write = true, .value = 65},
-            cpu::Answer{1, 42}, cpu::Ended{cpu::End::reboot, "why"}, cpu::Place{1ull << 40, 65536}, cpu::Withdraw{1ull << 40}};
-}
-
 }  // namespace
 
 int main() {
-    "every message survives the wire"_test = [] {
-        const auto all = every_message();
-        expect(eq(all.size(), std::variant_size_v<cpu::Message>));
-        for (std::size_t i = 0; i < all.size(); ++i) {
-            const auto bytes = cpu::encode(all[i]);
-            expect(eq(std::to_integer<std::size_t>(bytes[0]), i + 1));
-            const auto back = cpu::decode(bytes);
-            expect(back.has_value() >> fatal);
-            expect(eq(back->index(), i));
-            expect(cpu::encode(*back) == bytes);
-            // Cut short, or with more behind it, it is not a message.
-            expect(!cpu::decode(std::span(bytes).first(bytes.size() - 1)).has_value());
-            auto longer = bytes;
-            longer.push_back(std::byte{0});
-            expect(!cpu::decode(longer).has_value());
-        }
-    };
-
-    "any bytes get an answer"_test = [] {
-        std::mt19937_64 random{20261223};
-        const auto all = every_message();
-        for (int round = 0; round < 50'000; ++round) {
-            auto bytes = cpu::encode(all[random() % all.size()]);
-            for (auto n = random() % 5; n > 0; --n) bytes[random() % bytes.size()] = static_cast<std::byte>(random());
-            bytes.resize(random() % (bytes.size() + 1));
-            const auto read = cpu::decode(bytes);
-            expect(read.has_value() || !read.error().empty());
-        }
-        std::vector<std::string> many(2000, "a reason");
-        expect(cpu::encode(cpu::Refused{many}).size() <= cpu::kMaxMessage);
-    };
-
     "a provider that keeps the conversation passes"_test = [] {
         Pretended provider;
         const auto report = conformance::check_processors(provider);
@@ -182,16 +140,5 @@ int main() {
         Stubborn stubborn;
         const auto held = conformance::check_device(stubborn, 2000);
         expect(eq(held.failed.size(), 1u) && held.failed.front().starts_with("9.11"));
-    };
-
-    "the guest's memory gives only what is inside it"_test = [] {
-        std::vector<std::byte> low(0x1000), high(0x2000);
-        const device::Memory memory(low, high, 1ull << 32);
-        expect(memory.at(0, 0x1000).has_value());
-        expect(memory.at(0x1000, 0).has_value());
-        expect(memory.at(1ull << 32, 0x2000).has_value());
-        for (const auto [at, length] : {std::pair{0ull, 0x1001ull}, {0x1001, 0}, {~0ull, 2}, {8, ~0ull}, {0x1000, 1},
-                                        {(1ull << 32) - 1, 2}, {(1ull << 32) + 0x2000, 1}, {(1ull << 32) + 1, ~0ull}})
-            expect(!memory.at(at, length).has_value()) << at << length;
     };
 }

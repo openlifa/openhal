@@ -19,11 +19,7 @@ concept DiskHarness = disk::Store<typename H::Store> && requires(H& h) {
 template <DiskHarness H>
 Report check_disk(H& h) {
     Report r;
-    const auto hold = [&](bool b, std::string_view what) {
-        if (b) ++r.held;
-        else r.failed.emplace_back(what);
-        return b;
-    };
+    const auto hold = [&](bool b, std::string_view what) { return r.hold(b, what); };
     constexpr std::uint64_t kSize = 16u << 20, kFar = 12u << 20;
     using Bytes = std::vector<std::byte>;
     const auto filled = [](std::size_t n, int with) { return Bytes(n, static_cast<std::byte>(with)); };

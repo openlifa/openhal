@@ -1,0 +1,26 @@
+# openhal's conformance suite: what an implementation of a device source, of a provider or of a machine's device is held to,
+# clause by clause of ../../SPEC.md. An implementation depends on it for its tests, and gives each check a harness of its own.
+[package]
+namespace   = "openlifa"
+name        = "openhal-conformance"
+version     = "0.7.0"
+description = "The checks an implementation of openhal runs against itself"
+license     = "Apache-2.0"
+authors     = ["OpenLifa"]
+repo        = "https://github.com/openlifa/openhal"
+
+[targets.openhal-conformance]
+kind = "lib"
+
+[dependencies]
+openlifa.openhal = { path = "../.." }
+
+[build]
+sources = ["src/*.cppm"]
+
+# Its own tests: pretended implementations that keep the specification, and others that break one clause each.
+[test]
+discover = ["tests/*.cpp"]
+
+[dev-dependencies]
+boost-ext.ut = "2.3.1"

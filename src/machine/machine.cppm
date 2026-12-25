@@ -1,12 +1,14 @@
-// openhal.device: a virtual device of a machine (SPEC.md §9.11 to §9.19) -- what the machine gives it,
+// openhal.machine: a virtual device of a machine (SPEC.md §9.11 to §9.19) -- what the machine gives it,
 // what it is asked, and the services it is answered by: a file service a shared directory, a disk a block
 // device.
-export module openhal.device;
+export module openhal.machine;
 
 import std;
 export import openhal.audio;
+export import openhal.disk;
+export import openhal.input;
 
-export namespace openhal::device {
+export namespace openhal::machine {
 
 // The guest's memory as a device sees it. Everything the guest writes is untrusted: every address and
 // length is looked up here, and what is not wholly inside is not given.
@@ -107,31 +109,13 @@ struct Transfer {
 using Moved = std::function<void(bool done)>;
 using Move = std::function<void(const Transfer& transfer, Moved moved)>;
 
-// A disk that answers where it is asked, and may be called from several threads. A read or a write moves
-// all of `bytes` or says it did not; `flush` keeps what was written before it; `discard` says that the
-// content is no longer needed, and may do nothing.
-template <class D>
-concept Disk = requires(D& d, std::uint64_t at, std::uint64_t length, MutableBytes into, Bytes from) {
-    { d.size() } -> std::same_as<std::uint64_t>;
-    { d.read(at, into) } -> std::same_as<bool>;
-    { d.write(at, from) } -> std::same_as<bool>;
-    { d.flush() } -> std::same_as<bool>;
-    { d.discard(at, length) } -> std::same_as<bool>;
-};
-
 // Where a network device's frames from the guest go (§9.16): an Ethernet frame without its checksum, the
 // function's to read until it returns.
 using SendFrame = std::function<void(Bytes frame)>;
 
-// One event of an input device (§9.17), as Linux's input layer and virtio-input have it: a type (a key, an
-// absolute axis, a wheel), which one, and its value.
-struct InputEvent {
-    std::uint16_t type { 0 };
-    std::uint16_t code { 0 };
-    std::int32_t  value { 0 };
-};
-// What the absolute axes of a pointer and of a touch screen run to, from 0, whatever the size of a display.
-inline constexpr std::int32_t kAxisMost = 32767;
+// One event of an input device (§9.17), and what the absolute axes of a pointer and of a touch screen run to.
+using InputEvent = input::Event;
+using input::kAxisMost;
 
 // A rectangle of a picture, in pixels from its top left.
 struct Area {
@@ -161,4 +145,4 @@ inline constexpr audio::Format kSoundFormat { .rate = 48000, .channels = 2 };
 // Told when the guest starts or stops playing (output) or recording (input).
 using Running = std::function<void(audio::Direction direction, bool running)>;
 
-}  // namespace openhal::device
+}  // namespace openhal::machine

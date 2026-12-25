@@ -5,71 +5,67 @@ export module openhal.conformance.audio;
 
 import std;
 import openhal.conformance;
+export import openhal.conformance.provider;
 import openhal.audio;
 
 export namespace openhal::conformance {
 
 template <class H>
-concept AudioHarness = requires(H& h, const audio::Message& m, std::uint64_t bytes) {
-    // New shared memory of so many bytes, zero, which the next Open carries; the harness keeps every one mapped.
-    { h.memory(bytes) } -> std::same_as<std::span<std::byte>>;
-    h.send(m);
-    // The provider's next message; nothing when it is gone or has been silent for some seconds.
-    { h.receive() } -> std::same_as<std::optional<audio::Message>>;
-};
+concept AudioHarness = ProviderHarness<H, audio::Message>;
 
 template <AudioHarness H>
 Report check_audio(H& h) {
+    using audio::Message;
     Report r;
-    const auto hold = [&](bool b, std::string_view what) {
-        if (b) ++r.held;
-        else r.failed.emplace_back(what);
-        return b;
-    };
-    const auto first = h.receive();
-    const auto* hello = first ? std::get_if<audio::Hello>(&*first) : nullptr;
-    if (!hold(hello && hello->protocol == audio::kProtocol && !hello->parts.empty(), "5.3 a provider says first what it does")) return r;
-    const auto parts = hello->parts;
-    const auto does  = [&](std::string_view part) { return std::ranges::contains(parts, part); };
-    hold(std::ranges::all_of(parts, [](const auto& p) { return p == audio::kPlay || p == audio::kRecord; }), "5.1 it states playing, recording, or both");
-    std::vector<audio::Endpoint> ends;
+    const auto hold  = [&](bool b, std::string_view what) { return r.hold(b, what); };
+    const auto hello = meets<Message>(h, r, audio::kInterface);
+    if (!hello) return r;
+    const auto unit = hello->memory_unit;
+    const auto does = [&](std::string_view part) { return std::ranges::contains(hello->parts, part); };
+    hold(does(audio::part::play) || does(audio::part::record), "5.1 it states playing, recording, or both");
+    Told told;
+    bool told_first = true;
     // The next message that is none of an endpoint, which may come at any time.
     const auto next = [&]() -> std::optional<audio::Message> {
         while (auto m = h.receive()) {
-            if (const auto* e = std::get_if<audio::Endpoint>(&*m)) ends.push_back(*e);
-            else if (!std::holds_alternative<audio::Gone>(*m)) return m;
+            told.hear(*m);
+            if (const auto* e = std::get_if<audio::Endpoint>(&*m)) {
+                const auto at = told.devices.find(e->device);
+                told_first &= at != told.devices.end() && (at->second.kind == Kind::AudioOutput || at->second.kind == Kind::AudioInput);
+            } else if (!std::holds_alternative<provider::There>(*m) && !std::holds_alternative<provider::Gone>(*m)) return m;
         }
         return std::nullopt;
     };
-    const auto ended = [&](std::uint32_t stream) {
-        const auto m = next();
-        const auto* e = m ? std::get_if<audio::Ended>(&*m) : nullptr;
+    const auto closed = [&](std::uint32_t stream) {
+        const auto  m = next();
+        const auto* e = m ? std::get_if<audio::Closed>(&*m) : nullptr;
         return e && e->stream == stream && !e->reason.empty();
     };
+    std::uint32_t memories = 0;
+    const auto share = [&](std::uint64_t bytes) {
+        const auto memory = h.memory((bytes + unit - 1) / unit * unit);
+        if (!memory.empty()) h.send(provider::Memory{++memories, memory.size()});
+        return memory;
+    };
+    if (!hold(!share(8192).empty(), "the harness makes the memory")) return r;
     // What cannot be a stream, and what is not one's right.
-    h.memory(8192);
-    h.send(audio::Open{.stream = 90, .format = {.rate = 1, .channels = 2}, .frames = 1024});
-    hold(ended(90), "5.6 a stream of a rate nobody has is ended, with its reason");
-    h.memory(8192);
-    h.send(audio::Open{.stream = 91, .frames = 1000});
-    hold(ended(91), "5.4 so is one whose room is no power of two");
-    h.memory(64);
-    h.send(audio::Open{.stream = 92, .frames = 1024});
-    hold(ended(92), "5.4 and one whose memory is less than its ring");
-    if (!does(audio::kRecord)) {
-        h.memory(8192);
-        h.send(audio::Open{.stream = 93, .direction = audio::Direction::input, .frames = 1024});
-        hold(ended(93), "5.1 a provider that was not given recording records nothing");
+    h.send(audio::Open{.stream = 90, .format = {.rate = 1, .channels = 2}, .frames = 1024, .memory = 1});
+    hold(closed(90), "5.6 a stream of a rate nobody has is closed, with its reason");
+    h.send(audio::Open{.stream = 91, .frames = 1000, .memory = 1});
+    hold(closed(91), "5.4 so is one whose room is no power of two");
+    if (!does(audio::part::record)) {
+        h.send(audio::Open{.stream = 93, .direction = audio::Direction::input, .frames = 1024, .memory = 1});
+        hold(closed(93), "5.1 a provider that was not given recording records nothing");
     }
-    if (!does(audio::kPlay)) return r;
+    if (!does(audio::part::play)) return r;
 
     for (const auto sample : {audio::Sample::integer16, audio::Sample::float32}) {
         const audio::Format format{.rate = 48000, .channels = 2, .sample = sample};
         constexpr std::uint32_t kFrames = 4096;
         const auto stream = sample == audio::Sample::float32 ? 2u : 1u;
-        const auto memory = h.memory(audio::ring_bytes(format, kFrames));
+        const auto memory = share(audio::ring_bytes(format, kFrames));
         if (!hold(memory.size() >= audio::ring_bytes(format, kFrames), "the harness makes the memory")) return r;
-        h.send(audio::Open{.stream = stream, .format = format, .frames = kFrames});
+        h.send(audio::Open{.stream = stream, .format = format, .frames = kFrames, .memory = memories});
         audio::Ring ring{memory, format, kFrames};
         const std::vector<std::byte> sound(kFrames * format.frame_bytes());
         hold(ring.put(sound) == kFrames && ring.room() == 0, "5.4 a ring takes as many frames as it has room for");
@@ -101,11 +97,12 @@ Report check_audio(H& h) {
         h.send(audio::Stop{stream});
         h.send(audio::Close{stream});
     }
-    // One stream's end is no other's.
-    h.memory(8192);
-    h.send(audio::Open{.stream = 94, .frames = 1000});
-    hold(ended(94), "5.6 the rest goes on when a stream has ended");
-    hold(std::ranges::all_of(ends, [](const auto& e) { return !e.id.empty() && !e.name.empty(); }), "5.3 every endpoint has an id and a name");
+    // One stream's end is no other's; what reaches outside of the memory ends them all.
+    h.send(audio::Open{.stream = 94, .frames = 1000, .memory = 1});
+    hold(closed(94), "5.6 the rest goes on when a stream is closed");
+    hold(told.whole() && told_first, "3.7 an endpoint is told of, with its id and its name, before what it is");
+    h.send(audio::Open{.stream = 95, .frames = 1u << 20, .memory = 1});
+    ends<Message>(h, r, "3.12 a ring that reaches outside of its memory ends the conversation, with its reason");
     return r;
 }
 

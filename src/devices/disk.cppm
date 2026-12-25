@@ -3,9 +3,20 @@
 export module openhal.disk;
 
 import std;
-import openhal.device;
 
 export namespace openhal::disk {
+
+// A disk that answers where it is asked, in whole sectors of 512 bytes, and may be called from several threads. A read or a
+// write moves all of `bytes` or says it did not; `flush` keeps what was written before it; `discard` says that the content is
+// no longer needed, and may do nothing.
+template <class D>
+concept Disk = requires(D& d, std::uint64_t at, std::uint64_t length, std::span<std::byte> into, std::span<const std::byte> from) {
+    { d.size() } -> std::same_as<std::uint64_t>;
+    { d.read(at, into) } -> std::same_as<bool>;
+    { d.write(at, from) } -> std::same_as<bool>;
+    { d.flush() } -> std::same_as<bool>;
+    { d.discard(at, length) } -> std::same_as<bool>;
+};
 
 // What its user decides by, in place of a name of an implementation.
 struct Traits {
@@ -25,7 +36,7 @@ template <class T> using Result = std::expected<T, std::string>;    // or why no
 
 // A disk that says what it is, and which ranges it holds itself: in order, none twice, and every one written since it was derived.
 template <class D>
-concept Described = device::Disk<D> && requires(const D& d) {
+concept Described = Disk<D> && requires(const D& d) {
     { d.traits() } -> std::same_as<Traits>;
     { d.extents() } -> std::same_as<Result<std::vector<Extent>>>;
 };
