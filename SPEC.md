@@ -498,8 +498,10 @@ and a context a conversation of its own, which ends with it. The capability set 
 `venus`, filled in from what a provider's `hello` says; an extension that hands out
 files or handles of the system's is left out, since a guest could do nothing with
 them. A resource is memory by its number: what the guest makes of no object is a file
-of the machine's, given with `memory` to every context it is attached to, and what it
-makes of an object the context's provider is asked to `lend`. What a guest maps is
+of the machine's, given with `memory` to the context that makes it and to every one it
+is attached to, and what it makes of an object the context's provider is asked to
+`lend`. The device answers when that provider has it: a program names memory in a
+ring, which has no order with the conversation. What a guest maps is
 placed at the device's addresses, as ordinary memory. The guest's commands are carried
 out in their order; one that asks for a fence is answered when the fence of its
 timeline is signalled, and holds back no other. A context whose provider has gone
