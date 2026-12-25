@@ -1,4 +1,4 @@
-# openhal Specification, version 0.5 (parts two and three: draft)
+# openhal Specification, version 0.6 (parts two and three: draft)
 
 ## 1. Scope
 
@@ -10,7 +10,10 @@ clipboards devices on a bus -- a window, a virtual display and a physical one
 alike (§6). 0.4 adds part two (§8, §9, draft): the profile of a machine a guest
 kernel boots on, and the interface a hypervisor back end implements. 0.5 states the
 two views the parts are (§1.1) and adds part three (§10 to §12, draft): terminals
-and GPUs as devices, and giving a device to a program or an environment.
+and GPUs as devices, and giving a device to a program or an environment. 0.6
+rewrites part two: boot conventions as a table, ACPI and device trees, virtio-fs,
+the first processor's initial state, the execution context over a connection, and
+virtual devices.
 
 ### 1.1 Two views
 
@@ -29,8 +32,8 @@ the driver. One kind of device has a shape in each view:
 |---|---|---|
 | display, input | `openhal.display`, `openhal.input` (§6) | virtio-gpu's scanout, virtio-input |
 | audio | `openhal.audio` (§5) | virtio-snd |
-| terminal | `openhal.terminal` (§10) | the machine's console (virtio-console, §8.4) |
-| gpu | `openhal.gpu` (§11) | virtio-gpu with a 3D context (§8.5); a device node given to an environment (§12) |
+| terminal | `openhal.terminal` (§10) | the machine's console (virtio-console, §8.5) |
+| gpu | `openhal.gpu` (§11) | virtio-gpu with a 3D context (§8.6); a device node given to an environment (§12) |
 
 A program written against openkal (the kernel ABI: streams, files, processes and
 sessions, a terminal's mode) reaches devices through the HAL view; openkal does
@@ -148,100 +151,338 @@ Device events of devices that are not on a bus, and any other operation on a
 device than those stated. Giving a device to a program or an environment is part
 three (0.5, §12).
 
-# Part two: machines (0.4, draft)
+# Part two: machines (0.6, draft)
 
 Part one describes the devices a machine has. Part two describes a machine
 itself: what a guest kernel finds when it boots on one (§8, the machine
-profile), and the interface a hypervisor back end implements so that one
-portable implementation of the devices runs on every host (§9, the execution
-context). Design: `.agents/docs/2026-12-11-ecosystem-unified-design.md` §22,
-§24.3, §24.4. Each clause names its conformance case in brackets.
+profile), and the interface the processors are given through, so that one
+portable implementation of everything else runs on every host (§9, the
+execution context). Its C++ modules are `openhal.cpu`, `openhal.device` and
+their conformance, `openhal.conformance.cpu` and
+`openhal.conformance.device`. Each clause names its conformance case in
+brackets.
+
+Three parties make a machine. A **processors' provider** holds the host's
+virtualisation interface and nothing else. The **machine** holds the guest's
+memory, places the kernel and answers the devices. A **device** is what the
+guest drives.
 
 ## 8. The machine profile
 
 8.1 **Processors and memory.** A machine gives the guest one or more processors
-and one range of memory; the count and the size are given by whoever starts it,
-and the guest reads them from the boot information. [MACHINE-PROFILE-BOOT]
-
-8.2 **Boot.** The kernel is placed into memory and started directly: no
-firmware, no disk image. The boot information (memory layout, command line,
-where the devices are) follows the architecture's boot convention.
+and memory, a multiple of 64 KiB, whose amount is chosen by whoever starts it.
+The guest reads both from the boot information. Memory begins at address zero,
+and on x86_64 and arm64 what does not fit below 3 GiB continues at 4 GiB.
 [MACHINE-PROFILE-BOOT]
 
-8.3 **Interrupts and timers.** The architecture's standard interrupt
-controller and timer, provided by the back end or the kit; the guest needs no
-driver written for this machine. [MACHINE-PROFILE-BOOT]
+8.2 **Boot.** The kernel is placed into memory and started directly, with no
+firmware and no disk image. How is a **boot convention**, a row of this table;
+rows are added as machines learn them, and a machine refuses, before anything
+starts, a kernel whose convention it does not have. [MACHINE-PROFILE-BOOT]
 
-8.4 **Required devices**, each driven as virtio: a console; a random source; the
-root, read-only; one writable shared directory; a control channel (a byte
-stream). [MACHINE-PROFILE-DEVICES]
+| Convention | Recognised by | First processor starts | Told about the machine by |
+|---|---|---|---|
+| `linux-x86_64` | `HdrS` at 0x202, a 64-bit entry | long mode, paging that maps the first 4 GiB to itself, at the load address plus 0x200, `rsi` = the zero page | the zero page (command line, e820 map, initial files, ACPI's root pointer) and ACPI |
+| `multiboot` | a multiboot 1 header with load addresses in the first 8 KiB | 32-bit protected mode, paging off, at the header's entry, `eax` = 0x2badb002, `ebx` = the information structure | the multiboot information (memory sizes, command line) |
+| `linux-arm64` | the arm64 image header (`ARM\x64` at 56) | EL1, MMU off, interrupts masked, at the image's first byte, `x0` = the device tree's address | a flattened device tree (command line, initial files, memory, processors, devices) |
 
-8.5 **Optional devices:** network, block, display, input, sound, gpu (0.5:
-virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the protocol
-§11 carries in the HAL view). Each is a named capability; the guest discovers them
-through part one's enumeration.
+A `linux-arm64` image is placed at a multiple of 2 MiB plus its `text_offset`.
+One whose `image_size` is 0 (Linux before 3.17) is refused, and so is a
+compressed image.
 
-8.6 **Discovery** follows the architecture's convention (a device tree on arm64,
-the command line and ACPI-free probing on x86_64), written per architecture
-below; the profile states which devices can be found, not how a kernel looks.
+8.3 **The description of the machine.** A kernel finds processors, the
+interrupt controller and every device in the architecture's own description:
+**ACPI on x86_64** (hardware-reduced: an RSDP, XSDT, FADT, MADT and DSDT), **a
+device tree on arm64**. Nothing is found by a command line. A `virtio,mmio`
+device is `LNRO0005` in the DSDT, with its window and its edge-triggered
+interrupt. On arm64 the device tree names memory, the processors
+(`enable-method` `psci`), `arm,psci-1.0` by `hvc`, `arm,armv8-timer`,
+`arm,gic-v3`, each `virtio,mmio` with its edge-triggered shared interrupt, and
+the machine's registers (§8.5). [MACHINE-PROFILE-BOOT]
 
-| Architecture | Boot convention | Devices found by |
-|---|---|---|
-| x86_64 | the Linux boot protocol's zero page and command line, 64-bit entry | `virtio_mmio.device=` entries on the command line |
-| arm64 | the arm64 image header; a flattened device tree in memory, its address in `x0` | `virtio,mmio` nodes in the device tree |
+8.4 **Interrupts and timers.** The architecture's standard interrupt
+controller and timer, provided by the processors' provider; the guest needs no
+driver written for this machine. What is where on x86_64:
 
-8.7 **Ending.** The guest may ask to power off or reboot; the machine gives the
-host side how it ended (opensubos 15.5). [MACHINE-FAILURE-CODES]
+- a local APIC for each processor, at 0xfee00000;
+- an I/O APIC at 0xfec00000 with 24 lines, line n its pin n, which a device's
+  interrupt raises;
+- an 8254 at ports 0x40 to 0x43, whose channel 0 raises line 0 and whose
+  channel 2 has its gate and its output in port 0x61, by which a kernel
+  calibrates its clock;
+- the pair of 8259's ports, at which a kernel masks them; no interrupt is
+  promised through them;
+- a PC's clock at ports 0x70 and 0x71: the date in UTC, BCD, 24 hours, the
+  century in register 0x32, read only, with no alarm and no interrupt; the DSDT
+  names it `PNP0B00` with its ports, and the FADT does not say there is none.
+  Without it a kernel has the date from one hypervisor's own clock alone.
 
-8.8 **Not specified:** how a device is implemented on the host side, which
+A device's interrupt line is 9 or above on x86_64: a kernel without PNP takes
+line 8 for that clock and shares it with nothing.
+
+What is where on arm64:
+
+- a GICv3 whose distributor is at 0xff000000 and whose redistributors are from
+  0xfd000000, 128 KiB for each processor, at most 128 processors;
+- line n is shared peripheral interrupt n (interrupt 32 + n), n below 64; a
+  device raises it as an edge;
+- the architected timer, whose virtual timer is interrupt 27;
+- PSCI 1.0 or later by `hvc`: it starts the other processors (CPU_ON), powers
+  the machine off (SYSTEM_OFF) and resets it (SYSTEM_RESET), which the provider
+  says as `ended`;
+- processor n's affinity (MPIDR_EL1) is Aff1 = n / 16, Aff0 = n % 16.
+
+[MACHINE-PROFILE-BOOT]
+
+8.5 **Required devices**, each driven as virtio over mmio: a console; a random
+source; the root, read-only, and one writable directory, both shared as
+virtio-fs (§8.7); a control channel, a byte stream (a virtio console port named
+`org.openhal.control`). On x86_64 there is also a
+serial port at I/O port 0x3f8 (a 16550's transmit and receive registers, with no
+interrupt). It is for early output, one byte at a time: what a kernel says before
+it has drivers. A machine gives a virtio console for everything after.
+On arm64 the machine's own registers are in memory, each in a page of its own:
+the serial port (a 16550's registers a byte apart, `ns16550a`, no interrupt) at
+0xd0100000, `pvpanic` (`qemu,pvpanic-mmio`) at 0xd0101000 and a clock (an ARM
+PL031, `arm,pl031`: seconds since 1970 in UTC, read only, no interrupt) at
+0xd0102000. The virtio devices are at 0xd0000000 + n * 0x1000, at most 64.
+[MACHINE-PROFILE-DEVICES]
+
+8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display (§9.18), sound (§9.19), gpu
+(0.5: virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the
+protocol §11 carries in the HAL view). Each is a named capability.
+
+8.7 **Sharing directories** uses virtio-fs, which every Linux kernel built for
+a machine has; a share's tag is at most 36 bytes. Its requests are FUSE's,
+answered by a file service (§9.14). A share that does not change while the
+machine runs may be said so, and the guest then keeps what it read. The service
+opens every name relative to the directory it was given, so a name the guest
+sends cannot leave it (opensubos 15.8). [MACHINE-PATH-CONFINED]
+
+8.8 **Ending.** How a machine ended is one of: **powered off** (ACPI's sleep
+control register), **reboot** (ACPI's reset register, or the keyboard
+controller's reset at port 0x64), **crashed** (a fault the processor cannot
+take further, or the guest saying that its kernel panicked through `pvpanic`),
+**stopped** (by the host side), **fault** (the machine or its provider failed).
+[MACHINE-FAILURE-CODES]
+
+**Powering off** on x86_64 is one register for every kernel: ACPI's sleep control
+register (hardware-reduced) is the byte at I/O port 0x605, and S5 is sleep type
+0. A kernel that reads the tables writes 0x20 there; the port is fixed, so that a
+kernel that reads no ACPI writes the same byte. A write of several bytes to the
+ports puts each at the port after the one before, so the word 0x2000 written to
+port 0x604 powers off too.
+
+On arm64 a kernel powers off and reboots by PSCI (§8.4).
+
+**A panic** is told apart from a reboot only by a kernel that says it, through
+`pvpanic` (`QEMU0001`: the port 0x505 on x86_64, a memory register on arm64).
+A kernel that wants it told apart drives that device; Linux does with
+`CONFIG_PVPANIC=y` and `CONFIG_PVPANIC_MMIO=y`, on both architectures.
+
+8.9 **Not specified:** how a device is implemented on the host side, which
 hypervisor is used, which kernel runs in the guest.
 
-8.9 **Sharing directories.** The root and the writable share are served with
-9P2000.L over virtio (`virtio-9p`): one protocol for both, the root exported
-read-only. The server opens every name relative to the directory it was given,
-so a name the guest sends cannot leave it (opensubos 15.8). A FUSE-over-virtio
-share (`virtio-fs`) is a later capability, not part of the required set.
-[MACHINE-PATH-CONFINED]
-
 Devices are driven as virtio rather than by a protocol of this specification's
-own for two reasons: every kernel has the drivers, and another implementation
-that stands on this profile later writes them once.
+own because every kernel has the drivers, and another implementation that
+stands on this profile later writes them once.
 
 ## 9. The execution context
 
-9.1 **Verbs.** A back end implements five verbs; the hypervisor interfaces of
-Linux, macOS and Windows each map onto them directly. [EXEC-CONTEXT-CAPS]
+9.1 **Verbs.** A provider has these; the hypervisor interfaces of Linux, macOS
+and Windows each map onto them. [EXEC-CONTEXT-CAPS]
 
-```
-create(memory size, processor count) -> machine
-map(machine, guest address, host memory range)
-vcpu(machine, index)                 -> processor
-run(processor)                       -> stop reason
-interrupt(machine, line, level)
-```
+| Verb | What it does |
+|---|---|
+| create | a machine: processors, memory, the first processor's initial state |
+| notify | a guest's write to an address becomes an event; the guest does not wait |
+| interrupt | an event becomes an interrupt on a line |
+| register | a 32-bit register is answered from shared memory: read, or cleared by writing ones |
+| run | start, or go on after a pause |
+| pause, stop | no processor runs guest code when the answer comes |
+| access | every other access to an address or a port that is not memory: what, where, and the value; the processor waits for the answer |
+| ended | the machine ended (§8.8), with the reason |
 
-9.2 **Stop reasons.**
+9.2 **The first processor's initial state** is a mode, an instruction pointer,
+a stack pointer, two arguments, and in long mode a page table and a descriptor
+table. The other processors wait until the guest starts them, the
+architecture's way (on x86_64 an INIT and a start-up through the local APIC, on
+arm64 PSCI's CPU_ON), and each knows its number, from 0 in the order of
+creation (on x86_64 the local APIC's, which CPUID tells; on arm64 its affinity,
+§8.4). [EXEC-CONTEXT-CAPS]
 
-| Reason | Meaning | Profile |
-|---|---|---|
-| `io` | the guest accessed a device address; carries the address, direction and data | machine |
-| `halt` | a processor waits for an interrupt (not returned while the back end waits itself) | machine |
-| `shutdown` | the guest asked to power off or reboot | machine |
-| `interrupted` | the host side asked this processor to stop | both |
-| `fault` | an error the back end cannot handle; carries the back end's reason | both |
-| `syscall`, `pagefault` | a user context made a system call, or faulted (numbers reserved; not implemented in this version) | user context |
+| Mode | Instruction, stack | Argument 0, 1 | Segments |
+|---|---|---|---|
+| `x86_64-long` | `rip`, `rsp` | `rsi`, `rdi` | 64-bit code, flat data; `cr3` and the GDT are given |
+| `x86-protected` | `eip`, `esp` | `eax`, `ebx` | flat 32-bit, paging off |
+| `arm64-el1` | `pc`, `sp` (SP_EL1) | `x0`, `x1` | MMU off, interrupts masked |
 
 | Clause | Text | Case |
 |---|---|---|
-| 9.3 | Only integers, byte ranges and opaque handles cross the interface; no type of the host system appears on it | `EXEC-CONTEXT-CAPS` |
-| 9.4 | A back end states its version and its capability bits (the processor limit, whether it runs inside another machine, the profiles it supports); what it cannot do is refused at `create`, naming what is missing, never midway through a run | `EXEC-CONTEXT-CAPS` |
-| 9.5 | `run` can be interrupted from another thread and then returns `interrupted` | `EXEC-CONTEXT-CAPS` |
-| 9.6 | Apart from 8.3's interrupt controller and timer, a back end does not interpret devices: every device access comes back as `io` and is answered by the portable code | `EXEC-CONTEXT-CAPS` |
-| 9.7 | Emulation is a back end whose capability bits do not include `hardware`; it passes the same cases as the hardware back ends | `EXEC-CONTEXT-CAPS` |
+| 9.3 | Only integers, byte strings and handles cross the interface; no type of the host system appears on it | `EXEC-CONTEXT-CAPS` |
+| 9.4 | A provider says first what it can give (backend, processor and memory limits, modes, whether the guest runs on the hardware); what it cannot do is refused at `create`, naming every reason, never midway through a run | `EXEC-CONTEXT-CAPS` |
+| 9.5 | `pause` and `stop` reach a processor that is running guest code and one that is waiting for an interrupt | `EXEC-CONTEXT-CAPS` |
+| 9.6 | Apart from 8.4's interrupt controller and timer, a provider does not interpret devices: an access that is not memory, a notify or a shared register comes back as `access` | `EXEC-CONTEXT-CAPS` |
+| 9.7 | Emulation is a provider that says it is not `hardware`; it passes the same cases | `EXEC-CONTEXT-CAPS` |
 
-9.8 **Back ends are rows of a table** (`kvm`, `hvf`, `whp`, and emulation).
+9.8 **Providers are rows of a table** (`kvm`, `hvf`, `whp`, and emulation).
 Which row is a host's default is decided by its conformance and performance on
 that host, not by this specification.
+
+### Over a connection
+
+9.9 A provider is a program of its own, and the machine speaks to it over one
+message connection (openkal.conn, with handles). One provider holds one
+machine. Two things do not cross the connection while the machine runs, so
+that neither side waits for the other: a guest's write to a notify address is
+an event the device side reads, and a device's interrupt is an event the
+provider turns into the interrupt. The interrupt's status and acknowledge
+registers are 32-bit words in memory both share, which the provider reads and
+clears itself. `access` crosses the connection, and in a machine of §8 does so
+only while the guest sets its devices up, and for the serial port and ending.
+A provider that can give no machine where it runs says `refused` in place of
+`hello`, and ends. `hello` says how often a second the guest's time stamp
+counter counts, where the provider knows it, and 0 where it does not or where a
+guest reads it from its own registers (arm64's `CNTFRQ_EL0`). A guest that
+cannot measure it, because a read of a timer chip leaves the guest and takes
+too long, is told it by whoever starts it. [EXEC-CONTEXT-CAPS]
+
+9.10 **Memory** is one file with no name, made by the machine and given with
+`create`: the guest's memory (the part below 3 GiB, then the rest), followed
+by 64 KiB of registers the guest does not see. The `offset` of `register`
+counts from the start of those registers. **Events** are made by the provider
+and travel with its answers: a stream the machine reads eight bytes from
+(notify), or writes eight bytes to (interrupt). A receiver reads however many
+signals had gathered as one. [EXEC-CONTEXT-CAPS]
+
+**Messages.** One message of the connection is a 32-bit number and then the
+fields, little-endian, in the order given; a string or a list is a 32-bit count
+and then its elements; an enumeration is 32 bits, a truth 8. A message is at
+most 4096 bytes. A receiver ends the conversation at a message it cannot read.
+
+| No. | Message | From | Fields | Answered by |
+|---|---|---|---|---|
+| 1 | hello | provider, first and unasked | protocol u32 (1), backend string, processors u32, memory u64, modes list, hardware, counter frequency u64 (in hertz) | — |
+| 2 | create (+ memory file) | machine | processors u32, memory u64, mode, instruction, stack, argument0, argument1, page table, descriptor table u64, descriptor limit u32 | created (3) or refused (4) |
+| 3 | created | provider | — | — |
+| 4 | refused | provider | reasons list of strings | — |
+| 5 | notify | machine | address u64, size u32 | event (8) or refused |
+| 6 | interrupt | machine | line u32 | event or refused |
+| 7 | register | machine | address u64, kind (1 read, 2 write ones to clear), offset u32 | done (9) or refused |
+| 8 | event (+ stream) | provider | — | — |
+| 9 | done | provider | — | — |
+| 10 | run | machine | — | — |
+| 11 | pause | machine | — | paused (12) |
+| 12 | paused | provider | — | — |
+| 13 | stop | machine | — | ended (16), stopped |
+| 14 | access | provider | processor u32, space (1 memory, 2 port), address u64, size u32, write, value u64 | answer (15) |
+| 15 | answer | machine | processor u32, value u64 | — |
+| 16 | ended | provider | how (1 powered off, 2 reboot, 3 crashed, 4 stopped, 5 fault), reason string | — |
+
+A provider answers in the order it was asked, and may send `access` and `ended`
+at any time after `run`. Each processor has at most one access unanswered.
+While a machine is paused, accesses made before the pause may still be
+answered. No `access` follows `ended`. An `answer` that no access waits for is
+a fault of the conversation, which ends the machine: kept, it would answer the
+processor's next access.
+
+### A virtual device
+
+9.11 A device says what it is (a name, ACPI's hardware id, the size of its
+register window, and where in it the notify, interrupt status and acknowledge
+registers are), is given the guest's memory and its interrupt line once, before
+the machine starts, and then answers reads and writes of its registers and is
+told of notifications. All of them come from one thread at a time; the device
+may raise its line from any context. Before the guest's memory goes it is
+detached, and from then on uses neither the memory nor the line.
+[MACHINE-DEVICE]
+
+9.12 **What the guest writes is untrusted.** A device checks every address,
+length, index and chain against the guest's memory before using it, bounds
+every walk, and on a queue it cannot follow sets `DEVICE_NEEDS_RESET` and
+serves it no more. No sequence of register writes and memory contents makes it
+reach outside the guest's memory, fail, or work without end. [MACHINE-DEVICE]
+
+9.13 A device that interrupts sets bits of its status word, in shared memory,
+and raises the line; the guest clears them by the acknowledge register.
+[MACHINE-DEVICE]
+
+9.14 **A shared directory** is a virtio-fs device over a file service:
+
+```cpp
+std::size_t answer(std::span<const std::span<const std::byte>> request,
+                   std::span<const std::span<std::byte>> reply);
+```
+
+The bytes are FUSE's. It returns the reply's length, zero for a request with
+none, and may be called from several threads. A file service knows no machine,
+and the device knows no file. [MACHINE-PATH-CONFINED]
+
+The device does not call the service where it takes a request. It **submits** the
+request with room for the reply and is told of the completion, from any context,
+the submission's own included; whoever runs the machine calls the service on
+contexts of its own, so that a slow request holds back neither the other devices
+nor the machine. What is submitted is the device's own copy: a service never
+touches the guest's memory. A device that was reset or detached meanwhile, or whose
+queue the guest took down, writes nothing of the reply. [MACHINE-DEVICE]
+
+9.15 **A block device** (virtio-blk) is a disk of a size in sectors of 512
+bytes, read-only where it is so given. The guest reads, writes, flushes,
+discards and writes zeroes, and reads a name of at most 20 bytes. What reaches
+beyond the end, is not whole sectors or writes a read-only disk is answered as
+an I/O error, and reaches no disk. The device asks its disk as §9.14 does its
+file service, submitted and answered from any context:
+
+```cpp
+struct Transfer { Kind kind;  /* read, write, flush, discard */
+                  std::uint64_t offset, length; std::span<std::byte> data; };
+void move(const Transfer&, std::function<void(bool done)> moved);
+```
+
+The bytes are the device's own. Writing zeroes is a write of zeroes; a discard
+says only that the content is no longer needed. A flush keeps what was answered
+before it was submitted. [MACHINE-DEVICE]
+
+9.16 **A network device** (virtio-net) has one pair of queues, a MAC address
+and an MTU, and offers no offload. A frame the guest sends is given to the
+function its owner gives, whole, without virtio's header and as a copy of the
+device's own; one shorter than an Ethernet header or longer than the MTU with
+its header is dropped. A frame for the guest is given by a call that says
+whether the guest had room for it, and its owner is told when a guest that had
+none gives some. Neither call waits. [MACHINE-DEVICE]
+
+9.17 **An input device** (virtio-input) is a keyboard, an absolute pointer or a
+touch screen, and says which in its configuration space: a name, the events it
+can give and the range of each absolute axis. Its events are those of Linux's
+input layer. A keyboard gives keys, and the guest repeats one that is held. A
+pointer gives a position on two axes from 0 to 32767, three buttons and two more,
+and wheels. A touch screen gives contacts in ten slots, each with a position on
+the same axes. Its owner gives the events of one report by a call that gives all
+of them or none, and ends the report itself; the call says when the guest had no
+room for the report, and the owner is told when it has. A report longer than the
+guest can ever hold is dropped. Neither waits. What the
+guest says to the device, the lights of a keyboard, is taken and dropped.
+[MACHINE-DEVICE]
+
+9.18 **A display device** (virtio-gpu, two dimensions) has one screen of a size
+its owner gives and may change; the guest is told of a change and asks the size
+again, by the display's information and its EDID. The guest keeps pictures, fills
+them from its memory, names one as the screen's and says which part of it is to
+be shown. Its owner is given the screen, rows of pixels of four bytes, blue
+first, and the rectangle that changed; where nothing is shown, a picture of no
+size. The pointer the guest draws is given apart from the screen: a picture, its
+hot spot and where that is. The device holds no more for a guest than it bounds,
+and answers with an error what names no picture, reaches outside one or is more
+than it holds. [MACHINE-DEVICE]
+
+9.19 **A sound device** (virtio-snd) has one output and one input, each of
+openhal.audio's samples (§5.2): 48000 frames a second of two channels. The
+guest's buffers are held until the owner takes their frames to be played, or
+fills them with frames recorded, and are then given back: the guest keeps time by
+that, so the owner takes and gives at the rate of its clock. Neither call waits.
+An owner that asks for more than the guest has queued is given less, and frames
+recorded for a guest that is not recording are dropped. The owner is told when a
+stream starts and stops. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, draft)
 
@@ -260,15 +501,18 @@ The program on it does not care which.
 
 10.2 On the bus a terminal is a stream endpoint at `device/terminal/<n>`
 (interface `openhal.terminal@0.5`), carrying bytes both ways: what the program
-writes, out; what is typed, in.
+writes, out; what is typed, in. Where the system draws the program's screen itself
+and gives that drawing (a pseudo console), the drawing is what is written: it holds
+the program's text, not byte for byte as the program wrote it, and may draw again
+what it has drawn.
 
 10.3 Beside it, `device/terminal/<n>/control` answers one JSON request:
 `{"op": "open", "cols": C, "rows": R}` (a provider of virtual terminals makes one
 and answers its number); `{"op": "resize", "cols": C, "rows": R}`;
 `{"op": "start", "argv": [...], "env": {...}, "cwd": "..."}` (a program started on
 the terminal: it is the program's controlling terminal and its three streams);
-`{"op": "describe"}`. A program's end is an event on the control stream, with its
-status. [TERMINAL-START]
+`{"op": "describe"}`; `{"op": "close"}`. A program's end is an event on the
+control stream, with its status. [TERMINAL-START]
 
 10.4 **Starting a program on a terminal is the provider's operation**, not one of
 openkal's: on one system a pseudo console is attached when a program is started and
@@ -277,8 +521,39 @@ program can put it on the terminal. openkal gives the provider what it needs of 
 kernel: a session of its own and the terminal's foreground (openkal 0.26.3, clauses
 7.20 and 7.21).
 
-10.5 A machine's console in the kernel view (§8.4) is offered in the HAL view as a
+10.5 A machine's console in the kernel view (§8.5) is offered in the HAL view as a
 `console` terminal by whoever runs the machine.
+
+10.6 **Left and joined again.** A virtual terminal outlives whoever looks at it:
+leaving does not end its program. Whoever joins again is first given what was
+written last (at least 64 KiB, as the bytes that were written; one that draws them
+starts from a cleared screen) and then what is written, and is told of a program
+that has ended. What is kept for this holds no question to a terminal (for its
+status, attributes, version, modes, window, colours, clipboard or graphics), which
+whoever is given it would answer into the program's input; what is written while a
+looker is there reaches it as it was written. Before what is kept, the looker is
+given what holds where it begins and was set by what is no longer kept: the private
+modes (the alternate screen last), the keypad's mode, the keyboard protocol's
+flags, the scroll region, the character attributes, the cursor's shape and the
+title. A terminal runs one program at a time, and `close` releases it, ending a
+program that runs on it. [TERMINAL-JOIN]
+
+10.7 **A program of its own.** A virtual terminal may be provided by a program that
+is told the bus, the path it offers at, its size and the program on it. It offers
+that one terminal (§10.2, §10.3), starts the program at once with the environment
+it has itself, and says when both endpoints are offered and the program runs; `open`
+and `start` are refused, the program was given. `describe` answers `kind`, `cols`,
+`rows`, `running` and, once the program ended, `ended` (`status`, `signalled`).
+The end is an event published at the control's path and kept there for a later
+subscriber: `{"event": "ended", "status": N, "signalled": B}`, `status` the signal's
+number where one ended the program. A system without signals says 2 for an end by the
+terminal's interrupt, 1 for one by its closing and 9 for one that had to be ended.
+A looker's stream ends after the last of the output, which the event may precede. The provider ends when the program has ended and
+whoever looks has been told, or a few seconds later when nobody looks, and its
+status is the program's. It outlives a router that ends: it connects and offers
+again, and the program notices nothing. A looker that does not keep up holds back
+neither the program nor another: past a bound its stream ends, and it may join again
+(§10.6). [TERMINAL-PROGRAM]
 
 ## 11. GPUs across a boundary
 
@@ -290,7 +565,7 @@ clause 12), a guest kernel's programs -- uses a GPU across a boundary.
 11.2 In the HAL view a GPU is a stream endpoint at `device/gpu/<n>` (interface
 `openhal.gpu@0.5`). Opening it names the protocol of the commands it carries:
 `venus` (Vulkan) or `virgl` (GL), the same two a virtio-gpu 3D context carries in
-the kernel view (§8.5). A provider, a renderer on the host with the GPU's driver,
+the kernel view (§8.6). A provider, a renderer on the host with the GPU's driver,
 executes them. One renderer serves a guest's virtio-gpu and an ok image's stream
 alike. [GPU-PROTOCOL]
 
@@ -319,7 +594,7 @@ naming the right. [GRANT-WHOLE]
 |---|---|---|
 | a program on the bus | HAL | the endpoint, which the holder may open |
 | `sandbox`, `root` | kernel | the device's nodes in the environment (on Linux, a GPU's render and card nodes, and what its driver reads in `/sys`), and the user-space driver the environment's runtime carries (§12.4) |
-| `machine` | kernel | a device of the machine (part two, §8.5) |
+| `machine` | kernel | a device of the machine (part two, §8.6) |
 
 12.4 A user-space driver must match the kernel driver of the device it drives
 (trait `driver-version`). An environment given a GPU in the kernel view therefore

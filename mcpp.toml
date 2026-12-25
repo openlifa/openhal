@@ -1,11 +1,12 @@
 # openhal -- devices: which GPUs, displays, audio endpoints and input devices a machine has, what
 # each can do, and how one is given to a holder. The specification is SPEC.md; this package declares
-# it in C++ modules (`openhal`, `openhal.audio`, `openhal.display`, `openhal.conformance`). Standard
+# it in C++ modules (`openhal`, `openhal.audio`, `openhal.display`, `openhal.cpu`, `openhal.device`,
+# `openhal.terminal`, `openhal.conformance` and its parts). Standard
 # library only; implementations are packages of their own.
 [package]
 namespace   = "openlifa"
 name        = "openhal"
-version     = "0.5.0"
+version     = "0.6.0"
 description = "openhal: the devices a system and a desktop use -- the specification and its C++ modules"
 license     = "Apache-2.0"
 authors     = ["OpenLifa"]
