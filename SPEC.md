@@ -590,15 +590,17 @@ provider could not map, fails as the format has it fail. `forget` ends a number:
 the provider lets the memory go when no command and no object of the driver uses
 it any more. [GPU-MEMORY]
 
-11.5 **Rings.** The commands of a program lie in rings, each in shared memory, with
-one writer and one reader; making one, where its words are, waking its reader and
-the order between a ring, another ring and the connection are the format's
+11.5 **Rings.** The commands of a program lie in rings, each in shared memory,
+with one writer and one reader; making one, where its words are, waking its reader
+and the order between a ring, another ring and the connection are the format's
 (`vkCreateRingMESA` and those that go with it). A ring's commands are carried out
 in their order, and one that waits holds back no other ring. An answer is written
-to memory the ring's writer names. A provider that finds nothing in a ring says so
-in the ring's status before it sleeps, and the writer wakes it with a message;
-while both are busy no message crosses. What cannot lie in a ring, because there
-is none yet or because it is to wake one, goes as `commands`. [GPU-RING]
+to memory the ring's writer names; a command that fails and was asked for no
+answer ends the conversation (§11.7), since whoever waits for it later would wait
+for ever. A provider that finds nothing in a ring says so in the ring's status
+before it sleeps, and the writer wakes it with a message; while both are busy no
+message crosses. What cannot lie in a ring, because there is none yet or because
+it is to wake one, goes as `commands`. [GPU-RING]
 
 11.6 **Waiting.** `tell` asks to be told when a ring's head has come to a position,
 and `reached` says that it has, once for each `tell`. A user may read the head
