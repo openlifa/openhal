@@ -350,7 +350,10 @@ too long, is told it by whoever starts it. [EXEC-CONTEXT-CAPS]
 9.10 **Memory** is one file with no name, made by the machine and given with
 `create`: the guest's memory (the part below 3 GiB, then the rest), followed
 by 64 KiB of registers the guest does not see. The `offset` of `register`
-counts from the start of those registers. **Events** are made by the provider
+counts from the start of those registers. `place` adds the memory of another file
+at an address that is none of the guest's memory yet, and `withdraw` takes it away
+again, both while the machine runs as well: what a device of the machine shows it,
+such as the memory of a graphics card (§11.9). **Events** are made by the provider
 and travel with its answers: a stream the machine reads eight bytes from
 (notify), or writes eight bytes to (interrupt). A receiver reads however many
 signals had gathered as one. [EXEC-CONTEXT-CAPS]
@@ -378,6 +381,8 @@ most 4096 bytes. A receiver ends the conversation at a message it cannot read.
 | 14 | access | provider | processor u32, space (1 memory, 2 port), address u64, size u32, write, value u64 | answer (15) |
 | 15 | answer | machine | processor u32, value u64 | — |
 | 16 | ended | provider | how (1 powered off, 2 reboot, 3 crashed, 4 stopped, 5 fault), reason string | — |
+| 17 | place (+ memory file) | machine | address u64, bytes u64 | done or refused |
+| 18 | withdraw | machine | address u64 | done or refused |
 
 A provider answers in the order it was asked, and may send `access` and `ended`
 at any time after `run`. Each processor has at most one access unanswered.
@@ -591,7 +596,11 @@ visible to the host are therefore those whose memory can be given to the driver,
 and no others. A command that names a number nothing was given for, or memory the
 provider could not map, fails as the format has it fail. `forget` ends a number:
 the provider lets the memory go when no command and no object of the driver uses
-it any more. [GPU-MEMORY]
+it any more. A user that cannot say beforehand where such memory lies, because it
+carries the commands of another (§11.9), lets `vkAllocateMemory` go without a file:
+memory of a type visible to the host the provider then makes itself, and `lend` asks
+for the file of an object under a number, which is the file's from then on.
+[GPU-MEMORY]
 
 11.5 **Rings.** The commands of a program lie in rings, each in shared memory,
 with one writer and one reader; making one, where its words are, waking its reader
@@ -632,14 +641,18 @@ receiver ends the conversation at one it cannot read.
 | 6 | tell | user | ring u64, position u32 | reached (7) |
 | 7 | reached | provider | ring u64, position u32 | — |
 | 8 | ended | provider | reason string | — |
+| 9 | lend | user | object u64, id u32 (not 0) | lent (10) or kept (11) |
+| 10 | lent (+ memory file) | provider | id u32, bytes u64 | — |
+| 11 | kept | provider | id u32, reason string | — |
 
 11.8 What the program draws reaches a person through a display (§6): the program
 gives it frames in shared memory, or the renderer presents to it where both are on
 one machine. The second is not settled in 0.6.
 
-11.9 A machine's virtio-gpu with a 3D context (§8.6) is served by the same provider:
-whoever runs the machine gives it the context's commands as the format has them.
-[GPU-PROTOCOL]
+11.9 A machine's virtio-gpu with a 3D context (§8.6) is served by the same provider,
+one for each context the guest makes: whoever runs the machine gives it the context's
+commands as the format has them, gives and asks for memory by the resources' numbers,
+and places what the guest maps in the device's window (§9.10). [GPU-PROTOCOL]
 
 ## 12. Giving a device
 

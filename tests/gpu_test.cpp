@@ -55,6 +55,7 @@ struct Pretended {
         if (!read || ended) return;
         if (const auto* given = std::get_if<gpu::Memory>(&*read)) memories[given->id] = made.back();
         if (const auto* gone = std::get_if<gpu::Forget>(&*read)) memories.erase(gone->id);
+        if (const auto* lend = std::get_if<gpu::Lend>(&*read)) replies.push_back(gpu::Kept{lend->id, broken == "lend" ? "" : "no object"});
         if (const auto* few = std::get_if<gpu::Commands>(&*read)) {
             auto bytes = std::span<const std::byte>(few->bytes);
             while (!bytes.empty() && message_command(bytes)) {}
@@ -145,7 +146,7 @@ static_assert(conformance::GpuHarness<Pretended>);
 std::vector<gpu::Message> every_message() {
     return {gpu::Hello{.format = 1, .registry = 4, .extensions = {3, 70, 385}, .memory_unit = 65536}, gpu::Refused{{"one", "two"}},
             gpu::Memory{5, 1u << 20}, gpu::Forget{5}, gpu::Commands{{std::byte{1}, std::byte{2}}}, gpu::Tell{1, 2}, gpu::Reached{1, 2},
-            gpu::Ended{"why"}};
+            gpu::Ended{"why"}, gpu::Lend{77, 5}, gpu::Lent{5, 1u << 20}, gpu::Kept{5, "why"}};
 }
 
 }  // namespace
@@ -193,7 +194,7 @@ int main() {
     "one that breaks a clause of §11 is told which"_test = [] {
         for (const auto& [what, clause] : std::initializer_list<std::pair<const char*, std::string_view>>{
                  {"hello", "11.3"}, {"protocol", "11.3"}, {"commands", "11.3"}, {"extensions", "11.3"}, {"unit", "11.4"},
-                 {"head", "11.5"}, {"tell", "11.5"}, {"offset", "11.5"}, {"order", "11.5"}, {"silent", "11.7"}, {"reason", "11.7"}}) {
+                 {"head", "11.5"}, {"tell", "11.5"}, {"offset", "11.5"}, {"order", "11.5"}, {"lend", "11.4"}, {"silent", "11.7"}, {"reason", "11.7"}}) {
             Pretended provider{what};
             const auto report = conformance::check_gpu(provider);
             expect(!report.ok()) << what;

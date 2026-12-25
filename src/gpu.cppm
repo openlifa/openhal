@@ -30,16 +30,21 @@ struct Forget { std::uint32_t id { 0 }; };
 struct Commands { std::vector<std::byte> bytes; };                              // a few, carried out before the next message is read
 // Asks to be told when a ring's head has come to a position, or beyond.
 struct Tell { std::uint64_t ring { 0 }; std::uint32_t position { 0 }; };
+// Asks for the file of memory a command allocated without one, by the number of its object. `id` is the file's from then on, as
+// if the user had given it.
+struct Lend { std::uint64_t object { 0 }; std::uint32_t id { 0 }; };
 
 // Provider → user.
 struct Reached { std::uint64_t ring { 0 }; std::uint32_t position { 0 }; };     // the position asked for
 struct Ended { std::string reason; };                                           // nothing more is carried out
+struct Lent { std::uint32_t id { 0 }; std::uint64_t bytes { 0 }; };             // + the memory file
+struct Kept { std::uint32_t id { 0 }; std::string reason; };                    // in the place of Lent
 
 // The order is the wire's: a message's number is its place here, from 1. New ones are added at the end.
-using Message = std::variant<Hello, Refused, Memory, Forget, Commands, Tell, Reached, Ended>;
+using Message = std::variant<Hello, Refused, Memory, Forget, Commands, Tell, Reached, Ended, Lend, Lent, Kept>;
 
 // How many handles travel beside a message.
-constexpr std::size_t handles_of(const Message& message) { return std::holds_alternative<Memory>(message) ? 1 : 0; }
+constexpr std::size_t handles_of(const Message& message) { return std::holds_alternative<Memory>(message) || std::holds_alternative<Lent>(message) ? 1 : 0; }
 
 // Whether a head has come to a position: both count bytes, and go on from 2^32 - 1 to 0.
 constexpr bool reached(std::uint32_t head, std::uint32_t position) {
@@ -71,6 +76,9 @@ void members(T& m, F&& f) {
     else if constexpr (std::is_same_v<M, Commands>) f(m.bytes);
     else if constexpr (std::is_same_v<M, Tell> || std::is_same_v<M, Reached>) f(m.ring, m.position);
     else if constexpr (std::is_same_v<M, Ended>) f(m.reason);
+    else if constexpr (std::is_same_v<M, Lend>) f(m.object, m.id);
+    else if constexpr (std::is_same_v<M, Lent>) f(m.id, m.bytes);
+    else if constexpr (std::is_same_v<M, Kept>) f(m.id, m.reason);
 }
 
 }  // namespace

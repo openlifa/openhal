@@ -16,9 +16,10 @@ namespace {
 // A provider with no processor behind it; `broken` names the clause it breaks.
 struct Pretended {
     std::string                  broken;
-    std::vector<std::byte>       mapped;
+    std::vector<std::byte>       mapped, started;    // the last memory made, and the one the machine began with
     std::deque<cpu::Message>     replies;
     bool                         made { false };
+    std::set<std::uint64_t>      placed;
 
     Pretended(std::string what = "") : broken(std::move(what)) {
         if (broken != "hello") replies.push_back(cpu::Hello{.backend = "none", .processors = 2, .memory_bytes = 1ull << 30,
@@ -35,6 +36,7 @@ struct Pretended {
         if (!read) return;
         if (const auto* create = std::get_if<cpu::Create>(&*read)) {
             if (create->processors > 2 && broken != "refuse") return replies.push_back(cpu::Refused{{"too many processors"}});
+            started = mapped;
             return replies.push_back(cpu::Created{});
         }
         if (std::holds_alternative<cpu::Notify>(*read) || std::holds_alternative<cpu::Interrupt>(*read))
@@ -43,6 +45,9 @@ struct Pretended {
             if (shared->offset >= cpu::kRegisterBytes && broken != "outside") return replies.push_back(cpu::Refused{{"outside"}});
             return replies.push_back(cpu::Done{});
         }
+        const auto answer = [&](bool well) { replies.push_back(well ? cpu::Message{cpu::Done{}} : cpu::Message{cpu::Refused{{"no"}}}); };
+        if (const auto* place = std::get_if<cpu::Place>(&*read)) answer(broken == "over" || (place->address >= 1u << 21 && placed.insert(place->address).second));
+        if (const auto* gone = std::get_if<cpu::Withdraw>(&*read)) answer(placed.erase(gone->address) || broken == "withdraw");
         if (std::holds_alternative<cpu::Pause>(*read) && broken != "pause") replies.push_back(cpu::Paused{});
         if (std::holds_alternative<cpu::Stop>(*read)) replies.push_back(cpu::Ended{broken == "stop" ? cpu::End::fault : cpu::End::stopped, ""});
     }
@@ -89,7 +94,7 @@ std::vector<cpu::Message> every_message() {
             cpu::Created{}, cpu::Refused{{"one", "two"}}, cpu::Notify{0xd0000050, 4}, cpu::Interrupt{5},
             cpu::Register{0x60, cpu::RegisterKind::write_clears, 4}, cpu::Event{}, cpu::Done{}, cpu::Run{}, cpu::Pause{},
             cpu::Paused{}, cpu::Stop{}, cpu::Access{.processor = 1, .space = cpu::Space::port, .address = 0x3f8, .size = 1, .write = true, .value = 65},
-            cpu::Answer{1, 42}, cpu::Ended{cpu::End::reboot, "why"}};
+            cpu::Answer{1, 42}, cpu::Ended{cpu::End::reboot, "why"}, cpu::Place{1ull << 40, 65536}, cpu::Withdraw{1ull << 40}};
 }
 
 }  // namespace
@@ -138,7 +143,7 @@ int main() {
         Pretended provider{"arm64"};
         const auto report = conformance::check_processors(provider);
         expect(report.ok()) << (report.failed.empty() ? "" : report.failed.front());
-        expect(provider.mapped[0x1000] == std::byte{0xdf}) << "the arm64 program is the one placed";
+        expect(provider.started[0x1000] == std::byte{0xdf}) << "the arm64 program is the one placed";
     };
 
     "a provider that knows how fast its counter counts passes too"_test = [] {
@@ -151,11 +156,13 @@ int main() {
         const auto failed = [](std::string broken) {
             Pretended provider{broken};
             const auto report = conformance::check_processors(provider);
-            return report.failed.empty() ? std::string("held") : report.failed.front().substr(0, 3);
+            return report.failed.empty() ? std::string("held") : report.failed.front().substr(0, report.failed.front().find(' '));
         };
         expect(eq(failed("hello"), std::string("9.4")));
         expect(eq(failed("refuse"), std::string("9.4")));
         expect(eq(failed("outside"), std::string("9.9")));
+        expect(eq(failed("over"), std::string("9.10")));
+        expect(eq(failed("withdraw"), std::string("9.10")));
         expect(eq(failed("counter"), std::string("9.9")));
         expect(eq(failed("pause"), std::string("9.5")));
         expect(eq(failed("stop"), std::string("9.5")));

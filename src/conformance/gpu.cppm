@@ -160,6 +160,11 @@ Report check_gpu(H& h) {
     one.write(Stream{}.replies(2, 0, 64).version());
     hold(done(one), "11.4 memory is forgotten, and the rest goes on");
 
+    h.send(gpu::Lend{12345, 9});
+    const auto lent = h.receive();
+    const auto* kept = lent ? std::get_if<gpu::Kept>(&*lent) : nullptr;
+    hold(kept && kept->id == 9 && !kept->reason.empty(), "11.4 what has no memory of the provider's is not lent, and why is said");
+
     // What is no command ends the conversation, and says so.
     one.write(Stream{}.u32(0x7fff'ffff).u32(0));
     if (one.load(Stream::kStatus) & detail::kIdle) say(Stream{}.notify_ring(one.number, one.written));

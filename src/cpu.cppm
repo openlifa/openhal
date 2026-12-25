@@ -79,14 +79,18 @@ struct Access {
 };
 struct Answer { std::uint32_t processor { 0 }; std::uint64_t value { 0 }; };    // to an Access
 struct Ended { End how { End::fault }; std::string reason; };
+// Memory beside the guest's own, while the machine runs or before: what a device of the machine shows it. Both are answered by
+// Done or Refused; after the Done of a Withdraw the guest reaches it no more.
+struct Place    { std::uint64_t address { 0 }, bytes { 0 }; };                  // + the memory file, whose start lies there
+struct Withdraw { std::uint64_t address { 0 }; };
 
 // The order is the wire's: a message's number is its place here, from 1. New ones are added at the end.
 using Message = std::variant<Hello, Create, Created, Refused, Notify, Interrupt, Register, Event, Done, Run, Pause,
-                             Paused, Stop, Access, Answer, Ended>;
+                             Paused, Stop, Access, Answer, Ended, Place, Withdraw>;
 
 // How many handles travel beside a message.
 constexpr std::size_t handles_of(const Message& message) {
-    return std::holds_alternative<Create>(message) || std::holds_alternative<Event>(message) ? 1 : 0;
+    return std::holds_alternative<Create>(message) || std::holds_alternative<Event>(message) || std::holds_alternative<Place>(message) ? 1 : 0;
 }
 
 std::vector<std::byte> encode(const Message& message);
@@ -123,6 +127,8 @@ void members(T& m, F&& f) {
     else if constexpr (std::is_same_v<M, Access>) f(m.processor, m.space, m.address, m.size, m.write, m.value);
     else if constexpr (std::is_same_v<M, Answer>) f(m.processor, m.value);
     else if constexpr (std::is_same_v<M, Ended>) f(m.how, m.reason);
+    else if constexpr (std::is_same_v<M, Place>) f(m.address, m.bytes);
+    else if constexpr (std::is_same_v<M, Withdraw>) f(m.address);
 }
 
 }  // namespace
