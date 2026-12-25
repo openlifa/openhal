@@ -602,11 +602,11 @@ before it sleeps, and the writer wakes it with a message; while both are busy no
 message crosses. What cannot lie in a ring, because there is none yet or because
 it is to wake one, goes as `commands`. [GPU-RING]
 
-11.6 **Waiting.** `tell` asks to be told when a ring's head has come to a position,
-and `reached` says that it has, once for each `tell`. A user may read the head
-instead for as long as it sees fit. What waits in the driver, for a fence or for a
-queue, is a command like any other: a program whose threads wait gives each a ring
-of its own. [GPU-RING]
+11.6 **Waiting.** `tell` asks to be told when a ring's head has come to a
+position, and `reached` says that it has, once for each `tell`: whoever is told
+finds the head there. A user may read the head instead for as long as it sees fit.
+What waits in the driver, for a fence or for a queue, is a command like any other:
+a program whose threads wait gives each a ring of its own. [GPU-RING]
 
 11.7 **What the user writes is untrusted.** A provider takes a command out of
 shared memory before it looks at it, checks every length, count and number in it,
