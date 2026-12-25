@@ -92,8 +92,9 @@ struct Pretended : Side<display::Message> {
     void take(const display::Shut& s) { screens.erase(s.display); if (broken != "shut") replies.push_back(provider::Gone{s.display, "shut"}); }
     void take(const Frame& f) {
         const auto m = memories.find(f.memory);
-        if (m == memories.end() || (broken != "outside" && !display::lies_within(m->second->size(), f.offset, f.stride, f.width, f.height))) {
-            return end("a picture outside of its memory");
+        if (m == memories.end() || !display::lies_within(m->second->size(), f.offset, f.stride, f.width, f.height)) {
+            if (broken != "outside") return end("a picture outside of its memory");
+            return replies.push_back(display::Shown{f.display, f.number, f.number * 1000});    // and nothing was wrong with it
         }
         auto& s = screens[f.display];
         const auto all = display::Rect{0, 0, static_cast<std::int32_t>(f.width), static_cast<std::int32_t>(f.height)};

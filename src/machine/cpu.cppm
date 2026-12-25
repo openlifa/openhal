@@ -141,7 +141,7 @@ struct Withdraw {
 using Message = std::variant<Hello, Create, Created, Refused, Notify, Interrupt, Register, Event, Done, Run, Pause,
                              Paused, Stop, Access, Answer, Ended, Place, Withdraw>;
 
-using wire::handles_of;
+using wire::handles_of, wire::kMaxMessage;
 
 std::vector<std::byte> encode(const Message& message);
 // The error says why the bytes are not a message; nothing in them is trusted.

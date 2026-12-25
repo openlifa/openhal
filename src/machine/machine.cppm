@@ -5,7 +5,6 @@ export module openhal.machine;
 
 import std;
 export import openhal.audio;
-export import openhal.disk;
 export import openhal.input;
 
 export namespace openhal::machine {
