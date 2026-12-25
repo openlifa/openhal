@@ -29,7 +29,7 @@ void show(const S& source) {
 | Path | What it holds |
 |---|---|
 | [SPEC.md](SPEC.md) | the specification (normative): devices a program uses; the machine a kernel boots on; devices given |
-| [src/](src/) | the modules: `openhal`, `openhal.audio`, `.display`, `.cpu`, `.device`, `.terminal`, and `openhal.conformance` |
+| [src/](src/) | the modules: `openhal`, `openhal.audio`, `.display`, `.cpu`, `.gpu`, `.device`, `.terminal`, and `openhal.conformance` |
 | [tests/](tests/) | the conformance checks, against implementations that break their clauses |
 
 ## What it is not

@@ -13,7 +13,7 @@ two views the parts are (§1.1) and adds part three (§10 to §12, draft): termi
 and GPUs as devices, and giving a device to a program or an environment. 0.6
 rewrites part two: boot conventions as a table, ACPI and device trees, virtio-fs,
 the first processor's initial state, the execution context over a connection, and
-virtual devices.
+virtual devices; and settles how a GPU is used across a boundary (§11).
 
 ### 1.1 Two views
 
@@ -484,7 +484,7 @@ An owner that asks for more than the guest has queued is given less, and frames
 recorded for a guest that is not recording are dropped. The owner is told when a
 stream starts and stops. [MACHINE-DEVICE]
 
-# Part three: devices given (0.5, draft)
+# Part three: devices given (0.5, 0.6, draft)
 
 Parts one and two say which devices there are and what a machine gives a kernel.
 Part three says how a device reaches whoever uses it: a terminal a program runs
@@ -562,20 +562,84 @@ the GPU through it; openhal does not stand between them. A program that cannot
 load the driver -- an ok image, which imports no library of the system (openkal
 clause 12), a guest kernel's programs -- uses a GPU across a boundary.
 
-11.2 In the HAL view a GPU is a stream endpoint at `device/gpu/<n>` (interface
-`openhal.gpu@0.5`). Opening it names the protocol of the commands it carries:
-`venus` (Vulkan) or `virgl` (GL), the same two a virtio-gpu 3D context carries in
-the kernel view (§8.6). A provider, a renderer on the host with the GPU's driver,
-executes them. One renderer serves a guest's virtio-gpu and an ok image's stream
-alike. [GPU-PROTOCOL]
+11.2 In the HAL view the system's GPUs are the endpoint `device/gpu` (interface
+`openhal.gpu@0.6`). A provider is a program of its own that holds the system's
+driver and speaks to one user over one message connection (openkal.conn, with
+handles); a user is one program, and whatever it made in the driver goes when the
+connection does. Which GPUs there are is what the commands answer: a provider
+shows those its user was granted (§12), and what the grant leaves out is not there.
+A user starts its provider with one end of the connection as the provider's input.
+One that may not is given a name at which whoever granted the GPU listens, and has
+a provider serve each connection made there. The variable `OPENHAL_GPU` says which:
+the path of the provider, or `local:` and the path of the name. [GPU-CONNECTION]
 
-11.3 What the program draws reaches a person through a display (§6): the renderer
-presents to a display endpoint, or returns frames on the stream for the program to
-send there.
+11.3 The provider speaks first. `hello` names the format of the commands it takes,
+that format's version, the version of Khronos' registry it knows, and the
+extensions of it. Every provider takes `venus`: Vulkan's commands as
+`VK_EXT_command_serialization` and `VK_MESA_venus_protocol` write them, which a
+virtio-gpu with a 3D context carries in the kernel view (§8.6). openhal states
+none of them. A provider that can serve nobody where it runs says `refused` in
+place of `hello`, and ends. [GPU-PROTOCOL]
 
-11.4 Not settled in 0.5: how memory both sides map is shared (a blob of the
-machine's memory in the kernel view; the bus's shared memory in the HAL view), and
-synchronisation beyond the command stream's order.
+11.4 **Memory.** What both sides map is a file with no name, made by the user, a
+multiple of `memory_unit` long, and given with `memory` under a number of the
+user's choosing. Commands name it by that number, in the place of the format's
+resources. A device's memory that a program maps is such a file too, which the
+provider has the driver take as its own (Vulkan's `VK_EXT_external_memory_host`):
+nothing is copied, and mapping asks nobody. The memory types a provider shows as
+visible to the host are therefore those whose memory can be given to the driver,
+and no others. A command that names a number nothing was given for, or memory the
+provider could not map, fails as the format has it fail. `forget` ends a number:
+the provider lets the memory go when no command and no object of the driver uses
+it any more. [GPU-MEMORY]
+
+11.5 **Rings.** The commands of a program lie in rings, each in shared memory,
+with one writer and one reader; making one, where its words are, waking its reader
+and the order between a ring, another ring and the connection are the format's
+(`vkCreateRingMESA` and those that go with it). A ring's commands are carried out
+in their order, and one that waits holds back no other ring. An answer is written
+to memory the ring's writer names; a command that fails and was asked for no
+answer ends the conversation (§11.7), since whoever waits for it later would wait
+for ever. A provider that finds nothing in a ring says so in the ring's status
+before it sleeps, and the writer wakes it with a message; while both are busy no
+message crosses. What cannot lie in a ring, because there is none yet or because
+it is to wake one, goes as `commands`. [GPU-RING]
+
+11.6 **Waiting.** `tell` asks to be told when a ring's head has come to a
+position, and `reached` says that it has, once for each `tell`: whoever is told
+finds the head there. A user may read the head instead for as long as it sees fit.
+What waits in the driver, for a fence or for a queue, is a command like any other:
+a program whose threads wait gives each a ring of its own. [GPU-RING]
+
+11.7 **What the user writes is untrusted.** A provider takes a command out of
+shared memory before it looks at it, checks every length, count and number in it,
+and that a number names an object of the kind the command means. What is no
+command of the format ends the conversation: the provider says `ended` with the
+reason, carries out nothing more, and closes the connection. A user whose provider
+has gone has lost its devices (`VK_ERROR_DEVICE_LOST`) and waits for nothing more.
+[GPU-UNTRUSTED]
+
+**Messages** are written as those of §9.9. A message is at most 4096 bytes, and a
+receiver ends the conversation at one it cannot read.
+
+| No. | Message | From | Fields | Answered by |
+|---|---|---|---|---|
+| 1 | hello | provider, first and unasked | protocol u32 (1), commands string, format u32, registry u32 (`VK_HEADER_VERSION_COMPLETE`), extensions list of u32 (their numbers, ascending), memory unit u64 | — |
+| 2 | refused | provider, in the place of hello | reasons list of strings | — |
+| 3 | memory (+ memory file) | user | id u32 (not 0), bytes u64 | — |
+| 4 | forget | user | id u32 | — |
+| 5 | commands | user | bytes list of u8 | — |
+| 6 | tell | user | ring u64, position u32 | reached (7) |
+| 7 | reached | provider | ring u64, position u32 | — |
+| 8 | ended | provider | reason string | — |
+
+11.8 What the program draws reaches a person through a display (§6): the program
+gives it frames in shared memory, or the renderer presents to it where both are on
+one machine. The second is not settled in 0.6.
+
+11.9 A machine's virtio-gpu with a 3D context (§8.6) is served by the same provider:
+whoever runs the machine gives it the context's commands as the format has them.
+[GPU-PROTOCOL]
 
 ## 12. Giving a device
 
