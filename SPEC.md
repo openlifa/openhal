@@ -1,4 +1,4 @@
-# openhal Specification, version 0.6 (parts two and three: draft)
+# openhal Specification, version 0.7 (parts two and three: draft)
 
 ## 1. Scope
 
@@ -13,7 +13,16 @@ two views the parts are (§1.1) and adds part three (§10 to §12, draft): termi
 and GPUs as devices, and giving a device to a program or an environment. 0.6
 rewrites part two: boot conventions as a table, ACPI and device trees, virtio-fs,
 the first processor's initial state, the execution context over a connection, and
-virtual devices; and settles how a GPU is used across a boundary (§11).
+virtual devices; and settles how a GPU is used across a boundary (§11). 0.7 gives
+displays, input (§6) and sound (§5) that same way across a boundary, with shared
+memory for what is large; takes out of them what is no device's (§6.1); and states
+how disks are made and kept (§9.15).
+
+What is a device and what is not is decided by one question: with the desktop taken
+away and one program and the hardware left, is it still there? A monitor, a key and a
+loudspeaker are. A window, the focus, the text a layout or an input method makes of
+keys, and a clipboard several programs share are not: they are a desktop's, and
+opensal states them in the words of this specification. Nothing here refers to it.
 
 ### 1.1 Two views
 
@@ -30,8 +39,8 @@ the driver. One kind of device has a shape in each view:
 
 | Kind | HAL view | Kernel view |
 |---|---|---|
-| display, input | `openhal.display`, `openhal.input` (§6) | virtio-gpu's scanout, virtio-input |
-| audio | `openhal.audio` (§5) | virtio-snd |
+| display, input | `openhal.display` (§6) | virtio-gpu's scanout, virtio-input |
+| sound | `openhal.audio` (§5) | virtio-snd |
 | terminal | `openhal.terminal` (§10) | the machine's console (virtio-console, §8.5) |
 | gpu | `openhal.gpu` (§11) | virtio-gpu with a 3D context (§8.6); a device node given to an environment (§12) |
 
@@ -83,67 +92,225 @@ the concept, and when run, holds that:
 
 4.6 the same devices listed twice have the same ids.
 
-## 5. Audio (0.2)
+## 5. Sound (0.7)
 
-5.1 A stream carries sound one way between a program and an endpoint: out to
-an `audio-output`, in from an `audio-input`, the default one unless named.
+5.1 A stream carries sound one way between a program and an endpoint: out to an
+`audio-output`, in from an `audio-input`, the default one unless named. A provider
+is reached as a GPU's is (§11.2), by the variable `OPENHAL_AUDIO`; the endpoint on a
+bus is `device/audio` (interface `openhal.audio@0.7`). Playing and recording are two
+rights (§12.1), and a provider that was not given one does not state it. [SOUND-CONNECTION]
 
-5.2 Its samples are signed 16-bit little-endian, the channels interleaved, at
-the stream's rate; a message holds whole frames.
+5.2 A frame is one sample of each channel, interleaved: signed integers of 16 bits or
+floats of 32, little-endian, at the stream's rate. A provider takes both, any rate from
+8000 to 192000 and one to eight channels, and converts what its endpoint has otherwise.
 
-5.3 A stream is opened (its number, direction, format, endpoint), carries
-samples, may be given a volume (0 to 1, muted or not), and is closed. The
-side that cannot open it, or ends it, says so with its reason.
+5.3 **The provider speaks first**: `hello`, then an `endpoint` for each there is, and
+again when one comes, changes or becomes the default; `gone` when one goes. A stream
+on the default endpoint moves with it, and nothing is said of that. [SOUND-CONNECTION]
 
-5.4 The values cross a boundary as messages: a kind, a length (4 bytes, big
-endian), a payload (`openhal.audio`); a side skips a kind it does not know.
-What plays or records them -- a host's audio system, a system's sound server
--- is the implementation's.
+5.4 **A ring.** The user opens a stream with memory both map: a head of 64 bytes and
+then room for `frames` frames, a power of two. Whoever writes the sound --- the user of
+an output, the provider of an input --- writes frames and then moves `written`; whoever
+reads it moves `read`. Both count frames from 0 and go on from 2^32 - 1 to 0, and a
+frame's place is its number modulo the room. No message crosses for sound that keeps
+flowing. An output whose reader finds nothing plays silence, and `lacked` counts the
+frames it had to; an input whose writer finds no room drops frames, and counts them
+there. [SOUND-RING]
 
-## 6. Displays, input and clipboards on a bus (0.3)
+| Bytes | Word | Written by |
+|---|---|---|
+| 0 | `written` u32 | who writes the sound |
+| 4 | `read` u32 | who reads it |
+| 8 | `lacked` u32: frames of silence played, or dropped | the provider |
+| 12 | `delay` u32: frames between `read` (an output) or `written` (an input) and what is heard now | the provider |
+| 16 | `when` u64: nanoseconds of the monotonic clock at which `delay` held | the provider |
 
-6.1 A display is a device a desktop draws on: a machine's monitor
-(`physical`), a window that shows a desktop (`window`), memory that keeps the
-picture and is seen by nobody (`virtual`), another machine's display
-(`remote`). A desktop does not care which.
+5.5 **Waiting.** `tell` asks to be told when the provider's counter has come to a position,
+and `reached` says so once for each: a program sleeps until there is room, or sound.
+[SOUND-RING]
 
-6.2 On openbus a display is a stream endpoint at `device/display/<n>`
-(interface `openhal.display@0.3`), its properties `display-kind`, `mode`
-(`<w>x<h>@<scale>`, §6.4), `refresh` (frames a second), `input` (`1`: it gives
-input), `system` (the system it shows, when it shows one) and `name`.
-Opening it is attaching to it; the stream carries opensal.wire both ways --
-frames to it, input and events from it -- and the opening's body names the
-role asked (§6.3). Closing it is detaching; arriving and leaving is said on
-the bus as offers and withdrawals (hotplug).
+5.6 `start` and `stop` let a stream run and hold it, its ring as it is; `volume` is 0 to 1
+and muted or not, the stream's own; `close` ends it. A stream that cannot be opened or
+does not go on is `ended` with its reason, and the rest goes on. The end of the
+connection ends its streams at once.
 
-6.3 A role is `primary` (the desktop takes its size and density), `mirror <n>`
-(it shows display `n`'s picture at its own size), or `extend <n>
-<left|right|above|below>` (another output, beside display `n`).
+| No. | Message | From | Fields |
+|---|---|---|---|
+| 1 | hello | provider, first and unasked | protocol u32 (1), parts list of strings: `play`, `record` |
+| 2 | refused | provider, in the place of hello | reasons list of strings |
+| 3 | endpoint | provider | id string, name string, direction u32 (0 out, 1 in), default u8, rate u32, channels u32 |
+| 4 | gone | provider | id string |
+| 5 | open (+ memory file) | user | stream u32, direction u32, format u32 (0 integers, 1 floats), rate u32, channels u32, frames u32, endpoint string (empty: the default) |
+| 6 | start | user | stream u32 |
+| 7 | stop | user | stream u32 |
+| 8 | volume | user | stream u32, level u32 (0 to 65536), muted u8 |
+| 9 | close | user | stream u32 |
+| 10 | tell | user | stream u32, position u32 |
+| 11 | reached | provider | stream u32, position u32 |
+| 12 | ended | provider | stream u32, reason string |
 
-6.4 A mode is `<width>x<height>@<scale>` in device pixels and device pixels a
-logical pixel (`1920x1080@1.25`); `<width>x<height>` is scale 1.
+Messages are written as those of §9.9.
 
-6.5 Beside it, `device/display/<n>/control` (interface
-`openhal.display-control@0.3`) answers one JSON request: `{"op": "describe"}`
-(its kind, mode, role, frames shown, when it last showed one); `{"op":
-"capture"}` (the picture as PNG, codec raw); `{"op": "record", "frames": N}`
-(the next N frames as PNG, one reply each, their times in a header line);
-`{"op": "mode", "mode": "<w>x<h>@<scale>"}` (a virtual display's own size);
-`{"op": "input", "events": [...]}` (§6.6, a display that gives input).
+## 6. Displays and input (0.7)
 
-6.6 Input is a device too, `device/input/<n>` (interface `openhal.input@0.3`):
-pointers, keys, text and wheels as steps -- `{"move": [x, y]}`, `{"button":
-"left|middle|right", "down": true|false}`, `{"click": [x, y], "button": B,
-"count": N}`, `{"wheel": [dx, dy]}`, `{"key": "<chord>"}` (`Super+s`,
-`Ctrl+Shift+v`, `Return`), `{"keydown": K}`, `{"keyup": K}`, `{"text": "..."}`
-(typed as a window types it: a keyboard's characters as its keys, Shift
-around a shifted one, the rest as an input method's text), in logical pixels
-of the display they go to. A virtual display's input is
-this; a person's and an agent's input reach a desktop the same way.
+### What they are
 
-6.7 A clipboard is a service of its region (luban.clipboard@1, Luban OS
-design 2026-10-24 §8): read, write, changed. openhal names it; a platform's
-clipboard is one implementation, a desktop's another.
+6.1 A display is what a picture appears on. Four kinds are told apart, and a user need not:
+
+| Kind | What it is |
+|---|---|
+| `physical` | a monitor or a panel, driven by the provider |
+| `hosted` | a window of the system beneath, where this one lives on another: a display that comes when it is asked for, changes its size when a person changes it, and goes |
+| `virtual` | memory that keeps the picture and is seen by nobody |
+| `remote` | another machine's |
+
+Which of several displays is the first, whether one repeats another, and where they lie beside
+one another are a desktop's to decide. [DISPLAY-KIND]
+
+6.2 An input device is a keyboard, a pointer, a touch screen, a pen or a gamepad, or some of
+these in one. It gives **events of Linux's input layer** (a type, a code, a value), as a
+machine's input device does (§9.17): a key is the place on the keyboard and not what is
+printed there. [INPUT-EVENTS]
+
+6.3 In the HAL view displays and the input that belongs with them are one endpoint,
+`device/display` (interface `openhal.display@0.7`), since a position is upon a display. A provider
+is reached as a GPU's is (§11.2), by the variable `OPENHAL_DISPLAY`: one user, one
+connection, and what the user holds goes with it. `display`, `input` and `gamepad` are
+rights of their own (§12.1); `input` reads every key of a person's, whoever they type to, and
+is a desktop's. A provider states the parts it was given and has:
+
+| Part | What the provider does |
+|---|---|
+| `display` | displays it has are taken and drawn upon (6.5) |
+| `hosted` | displays are asked for (6.9) |
+| `input`, `gamepad` | input devices are listed and read (6.7) |
+| `pointers` | a pointer is one of the system's, by its name (6.6) |
+| `layout` | what is printed on the keys is told (6.8) |
+| `text`, `exchange`, `drop`, `pick` | the system beneath gives these for a hosted display (6.10) |
+
+A part is there whole or not at all; a message of one that is not stated is answered by
+nothing. [DISPLAY-CONNECTION]
+
+### Drawing
+
+6.4 **The provider speaks first**: `hello`, then a `display` for each it has and a `device` for
+each input device, and again when one comes or is other than it was; `gone` when one goes.
+A mode is a size in device pixels and a rate in thousandths of a picture a second. The density
+is in 120ths of a device pixel for each logical one, as the display's maker or its system has
+it. A `display` says what there is, and its user draws in the mode it says last. [DISPLAY-MODE]
+
+6.5 A user `take`s a display, in one of its modes; from then on what it shows is that user's.
+Pictures lie in memory the user made and gave with `memory` (as §11.4). `frame` says where
+one lies --- rows of pixels of four bytes, blue, green, red and opacity, colours multiplied by it --- and
+which rectangles of it changed since the frame before, all of it where none is said. The provider
+answers `shown` when a person can see it, with the time. Until then the user draws no other
+frame of that display; and the memory of a frame is the user's again when a **later** one was
+shown. A display may be of another size than the frame meanwhile, since a person changes a
+hosted one: the picture then lies at its top left, and what it does not cover is black. A display
+nobody can see (`state`) shows no frames, and answers none until it is seen. [DISPLAY-FRAME]
+
+6.6 The pointer is drawn by the provider, so that moving it needs no frame: `pointer` gives a
+picture and its hot spot, a name of one the system has (CSS's names, part `pointers`), or
+neither for none. Upon a physical display the user says where it is (`point`); upon a
+hosted one the system moves it. [DISPLAY-POINTER]
+
+### Input
+
+6.7 A `device` says its name, the display it is bound to if it is, and its axes, each with its
+range. A position upon a display is `ABS_X` and `ABS_Y` from 0 to 32767 across it, whatever its size;
+motion that leads nowhere is `REL_X`, `REL_Y`; a wheel turns in 120ths of a notch
+(`REL_WHEEL_HI_RES`, `REL_HWHEEL_HI_RES`). Touches are in slots (`ABS_MT_*`); a pen has `ABS_PRESSURE`
+and `ABS_TILT_X`, `ABS_TILT_Y`; a gamepad's buttons and sticks are by their place on it, as
+Linux's gamepad document names them. A pointer that comes to a display and leaves it says
+`BTN_TOOL_MOUSE` 1 and 0. A `report` holds what happened at one time, whole, and says when. A key that
+is held repeats with the value 2. When a device goes, or the display it is bound to is no longer
+typed to, whatever was held is let go by a report of its own. `effect` lights a keyboard's
+lamps and shakes a gamepad. [INPUT-REPORT]
+
+6.8 `layout` says what a person's keyboard has printed, where the system knows: for a key and
+a level (0 plain, 1 with Shift, 2 with AltGr, 3 with both) a character. Text is not made here:
+what a layout, a compose sequence or an input method makes of keys is the desktop's.
+[INPUT-LAYOUT]
+
+### A display another system lends
+
+6.9 Where this system lives on another, its displays are that one's windows. `open` asks for
+one under a number of the user's choosing from 2^31 on: its title, its size in device pixels at the density 120, and
+whether the system draws a frame around it. One that lies `beside` another, at a place upon that, is for what reaches
+over the edge of it --- a menu --- and goes when a person presses elsewhere. The answer is a
+`display`, or `gone` with the reason. `state` says whether it is typed to, seen, as large as the
+screen, or put away, and `set` asks for that, its title and the sizes it may have: a request the
+system may decline. A person who closes it has not closed it: `asked` says so, and
+the user `shut`s it or not. Where the user draws the frame itself, `areas` say which parts of the
+picture move the window, change its size, or are its buttons, so that the system does with
+them what it does with its own. `hold` keeps the pointer where it is, its motion told alone,
+or the keys from the system. [DISPLAY-HOSTED]
+
+6.10 **What passes between the two systems.** The input method, the clipboard and the
+file chooser of the system beneath are within reach of the provider and of nobody above it. It
+carries them, and states no rule: which program is told, and when, is the user's (§1).
+
+- `text` is what the system's input method made: typed, or being composed, which is replaced by
+  the next until it is typed or dropped. `typing` says that text is wanted, where on the display it will stand, and
+  what for; nothing is composed where it was not said.
+- `offer` says which types there are to have, by MIME's names, with a number: from the provider
+  what the system's clipboard holds, or what a person holds over a display (`drop`); from the user what the clipboard
+  is to hold. `ask` names the number and one type; `give` answers with a file that has no name and holds it, or
+  with none. An offer is good until the next of its place.
+- Files are given as files: `files` carries for each its last name and a handle upon it, a directory's or a
+  file's, only to be read. Nothing says where they lie.
+- `pick` has the system's chooser ask a person for files to open, a directory, or a name to
+  save under, for a display; the answer is `files`, its handles as was asked for, empty where the
+  person chose none.
+- `looks` says whether the person has the system light or dark, and wants less motion, where it is
+  known. [DISPLAY-EXCHANGE]
+
+6.11 **What the user writes is untrusted.** A provider checks every number, size and place against
+what was given, and reads a picture's pixels as nothing but pixels: what does not fit ends the
+conversation, `ended` with its reason. A user whose provider is gone starts another and draws
+anew. [DISPLAY-UNTRUSTED]
+
+### The messages
+
+Written as those of §9.9; at most 4096 bytes and 8 handles. Every number of a rectangle is its
+left, top, width and height. Displays and devices have one row of numbers. *P* is from the
+provider, *U* from the user.
+
+| No. | Message | From | Fields |
+|---|---|---|---|
+| 1 | hello | P | protocol u32 (1), parts list of strings, memory unit u64 |
+| 2 | refused | P | reasons list of strings |
+| 3 | ended | P | reason string |
+| 4 | display | P | id u32, kind u32 (0 physical, 1 hosted, 2 virtual, 3 remote), name string, millimetres u32 u32, turned u32 (0, 90, 180, 270), density u32, mode u64, modes list of u64 (each: width, 16 bits, height, 16 bits, thousandths of a picture a second, 32 bits, from the highest) |
+| 5 | gone | P | display or device u32, reason string |
+| 6 | take | U | display u32, mode u64 (0: as it is) |
+| 7 | leave | U | display u32 |
+| 8 | memory (+ file) | U | id u32 (not 0), bytes u64 |
+| 9 | forget | U | id u32 |
+| 10 | frame | U | display u32, number u64, memory u32, offset u64, stride u32, width u32, height u32, changed list of u32, four a rectangle |
+| 11 | shown | P | display u32, number u64, when u64 (nanoseconds of the monotonic clock) |
+| 12 | pointer | U | display u32, name string, memory u32 (0: none), offset u64, width u32, height u32, hot x u32, hot y u32 |
+| 13 | point | U | display u32, x u32, y u32 |
+| 14 | device | P | id u32, name string, display u32 (0: none), kinds u32 (1 keyboard, 2 pointer, 4 touch, 8 pen, 16 gamepad), axes list of u32, three each: code, least, most |
+| 15 | report | P | device u32, when u64, events list of u64 (each: type, 16 bits, code, 16 bits, value, 32 bits, from the highest) |
+| 16 | effect | U | device u32, lamps u32 (1 Num, 2 Caps, 4 Scroll), strong u32, weak u32 (0 to 65535), milliseconds u32 |
+| 17 | layout | P | name string, first u8, keys list of u64 (each: code, 16 bits, level, 16 bits, character, 32 bits, from the highest) |
+| 18 | open | U | display u32, title string, width u32, height u32, framed u8, beside u32 (0: none), x u32, y u32 (two's complement) |
+| 19 | shut | U | display u32 |
+| 20 | asked | P | display u32 |
+| 21 | state | P | display u32, flags u32 (1 typed to, 2 seen, 4 maximised, 8 all of the screen, 16 put away) |
+| 22 | set | U | display u32, title string, flags u32 (of 4, 8, 16; 32: before the others), least width, height u32 u32, most width, height u32 u32 (0: any) |
+| 23 | areas | U | display u32, areas list of u32, five each: what (0 move, 1 to 8 the edges from the top left round, 9 put away, 10 maximise, 11 close), then a rectangle |
+| 24 | menu | U | display u32, x u32, y u32: the system's own menu of the window |
+| 25 | hold | U | display u32, pointer u8, keys u8 |
+| 26 | typing | U | display u32, wanted u8, rectangle u32 u32 u32 u32, purpose u32 (0 text, 1 secret, 2 number, 3 address, 4 many lines) |
+| 27 | text | P | display u32, typed u8, text string, begin u32, end u32: the part of what is composed that is chosen, in bytes |
+| 28 | offer | P, U | place u32 (0 clipboard, 1 over a display), number u64, display u32, x u32, y u32, dropped u8, types list of strings |
+| 29 | ask | P, U | number u64, type string |
+| 30 | give (+ file, where there is one) | P, U | number u64, type string, there u8, bytes u64 |
+| 31 | files (+ one handle each) | P | number u64, names list of strings, more u8 |
+| 32 | pick | U | number u64, display u32, what u32 (0 a file, 1 files, 2 a directory, 3 to save), title string, name string, endings list of strings |
+| 33 | looks | P | dark u32, still u32 (each: 0 not known, 1 no, 2 yes) |
 
 ## 7. Matters this version does not settle
 
@@ -451,6 +618,26 @@ The bytes are the device's own. Writing zeroes is a write of zeroes; a discard
 says only that the content is no longer needed. A flush keeps what was answered
 before it was submitted. [MACHINE-DEVICE]
 
+**What a disk is beyond that** is stated in two further layers, of which an
+implementation has the ones it can. `openhal.disk` has them as concepts.
+
+*Its traits* (`DiskTraits`): whether it is only read, whether what is discarded is given
+back to whoever keeps it, whether it can be made larger, and the unit in which it takes room.
+A user decides by these and asks for no name of an implementation. [DISK-TRAITS]
+
+*Its keeping* (`DiskStore`): a disk is **made** at a size, holding zeroes; **opened** as
+it is, only to be read or to be written, by one writer at a time; **derived** from another, in a
+time that does not depend on its size: it reads as that one, which nobody writes from then on, and holds what
+is written since; **detached**, so that it no longer needs the one beneath; **compacted** into another that
+holds what is in use and nothing else; **checked**, which says what is wrong with it; and its **extents**
+are the ranges it holds itself, not the one beneath's: every range that was written since it was derived is
+among them. What was answered for a flush is there after the power was lost, and an end at any other
+moment leaves a disk that opens, each sector as it was before or after a write. [DISK-STORE]
+
+How a disk lies in a file is not stated here. Two rules hold for whatever does: **the format is said by whoever
+opens it** and not read from its content, since a machine writes the content; and **the disk beneath is given by
+whoever opens it**, as a handle, and compared by its identity: no name in a file has another file opened.
+
 9.16 **A network device** (virtio-net) has one pair of queues, a MAC address
 and an MTU, and offers no offload. A frame the guest sends is given to the
 function its owner gives, whole, without virtio's header and as a copy of the
@@ -484,7 +671,7 @@ and answers with an error what names no picture, reaches outside one or is more
 than it holds. [MACHINE-DEVICE]
 
 9.19 **A sound device** (virtio-snd) has one output and one input, each of
-openhal.audio's samples (§5.2): 48000 frames a second of two channels. The
+openhal.audio's integers (§5.2): 48000 frames a second of two channels. The
 guest's buffers are held until the owner takes their frames to be played, or
 fills them with frames recorded, and are then given back: the guest keeps time by
 that, so the owner takes and gives at the rate of its clock. Neither call waits.
@@ -676,8 +863,8 @@ receiver ends the conversation at one it cannot read.
 | 13 | signalled | provider | timeline u32, number u64 | — |
 
 11.8 What the program draws reaches a person through a display (§6): the program
-gives it frames in shared memory, or the renderer presents to it where both are on
-one machine. The second is not settled in 0.6.
+gives it frames in shared memory (§6.5), or the renderer presents to it where both are on
+one machine. The second is not settled in 0.7.
 
 11.9 A machine's virtio-gpu with a 3D context (§8.6) is served by the same provider,
 one for each context the guest makes: whoever runs the machine gives it the context's
@@ -689,7 +876,7 @@ and places what the guest maps at the device's addresses (§9.20). [GPU-PROTOCOL
 12.1 A grant names a device (its kind and id, §3.3), a holder -- a program, or an
 environment (a SubOS's `sandbox`, `root` or `machine`, opensubos) -- and what the
 holder may do with it, as named rights: `render`, `compute`, `display`, `capture`,
-`input`, `exclusive`.
+`input`, `gamepad`, `play`, `record`, `exclusive`.
 
 12.2 The answer is the grant as given, or *unavailable* with its reason. A grant is
 never given in part: a right that cannot be given makes the whole grant unavailable,

@@ -6,7 +6,7 @@ A standard of [OpenLifa](https://github.com/openlifa), for GPUs, displays, input
 devices of a virtual machine. The specification, and its interfaces as C++ modules.
 
 [![CI](https://github.com/openlifa/openhal/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openhal/actions/workflows/ci.yml)
-[![spec](https://img.shields.io/badge/spec-0.6%20draft-blue)](SPEC.md)
+[![spec](https://img.shields.io/badge/spec-0.7%20draft-blue)](SPEC.md)
 [![code](https://img.shields.io/badge/code-Apache--2.0-green)](LICENSE)
 [![text](https://img.shields.io/badge/text-CC%20BY--SA%204.0-lightgrey)](LICENSE-SPEC)
 
@@ -29,7 +29,7 @@ void show(const S& source) {
 | Path | What it holds |
 |---|---|
 | [SPEC.md](SPEC.md) | the specification (normative): devices a program uses; the machine a kernel boots on; devices given |
-| [src/](src/) | the modules: `openhal`, `openhal.audio`, `.display`, `.cpu`, `.gpu`, `.device`, `.terminal`, and `openhal.conformance` |
+| [src/](src/) | the modules: `openhal`, `openhal.audio`, `.display`, `.disk`, `.cpu`, `.gpu`, `.device`, `.terminal`, and `openhal.conformance` |
 | [tests/](tests/) | the conformance checks, against implementations that break their clauses |
 
 ## What it is not
