@@ -128,6 +128,10 @@ int main() {
     };
 
     "a ring takes what it has room for, round its end, and never more than there is"_test = [] {
+        for (std::uint32_t n = 1; n <= 8; ++n) {
+            const auto at = audio::positions(n);
+            expect(at.size() == n && std::set(at.begin(), at.end()).size() == n && (n == 1 || (at[0] == audio::Position::left && at[1] == audio::Position::right)));
+        }
         const audio::Format f{.channels = 1};
         std::vector<std::byte> memory(audio::ring_bytes(f, 8));
         audio::Ring w{memory, f, 8}, r{memory, f, 8};

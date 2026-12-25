@@ -176,6 +176,17 @@ implementation's tests depend on and nothing else does.
 5.2 A frame is one sample of each channel, interleaved: signed integers of 16 bits or
 floats of 32, little-endian, at the stream's rate. A provider takes both, any rate from
 8000 to 192000 and one to eight channels, and converts what its endpoint has otherwise.
+Where each channel is heard follows from their number:
+
+| Channels | In this order |
+|---|---|
+| 1, 2 | one; left, right |
+| 3 | left, right, low |
+| 4 | left, right, back left, back right |
+| 5 | left, right, low, back left, back right |
+| 6 | left, right, centre, low, back left, back right |
+| 7 | left, right, centre, low, back centre, side left, side right |
+| 8 | left, right, centre, low, back left, back right, side left, side right |
 
 5.3 `endpoint` says of each whether it is the default of its direction, and its own rate and
 channels, and says it again when that changes. A stream on the default endpoint moves with it,

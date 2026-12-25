@@ -25,6 +25,20 @@ struct Format {
     bool operator==(const Format&) const = default;
 };
 
+// Where a channel is heard, and where each of a stream's is, by their number (§5.2).
+enum class Position : std::uint8_t { one, left, right, centre, low, back_left, back_right, back_centre, side_left, side_right };
+constexpr std::span<const Position> positions(std::uint32_t channels) {
+    using enum Position;
+    static constexpr std::array alone{one};
+    static constexpr std::array few{left, right, low, back_left, back_right};
+    static constexpr std::array four{left, right, back_left, back_right};
+    static constexpr std::array seven{left, right, centre, low, back_centre, side_left, side_right};
+    static constexpr std::array many{left, right, centre, low, back_left, back_right, side_left, side_right};
+    const std::span<const Position> all = channels == 1 ? std::span<const Position>{alone} : channels == 4 ? std::span<const Position>{four}
+                                        : channels == 7 ? std::span<const Position>{seven} : channels <= 5 ? std::span<const Position>{few} : std::span<const Position>{many};
+    return all.first(std::min<std::size_t>(channels, all.size()));
+}
+
 // Provider → user, for each endpoint after the message that says it is there: an `audio-output` or an `audio-input`.
 struct Endpoint {
     static constexpr std::uint32_t kNumber = 96;
