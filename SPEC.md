@@ -630,8 +630,11 @@ to memory the ring's writer names; a command that fails and was asked for no
 answer ends the conversation (§11.7), since whoever waits for it later would wait
 for ever. A provider that finds nothing in a ring says so in the ring's status
 before it sleeps, and the writer wakes it with a message; while both are busy no
-message crosses. What cannot lie in a ring, because there is none yet or because
-it is to wake one, goes as `commands`. [GPU-RING]
+message crosses. A provider that was woken looks for as long again as the ring's
+maker said (`idleTimeout`) before it sleeps: a writer may wake it once in that time.
+The connection's wait for a ring (`vkWaitRingSeqnoMESA`) wakes it too. What cannot
+lie in a ring, because there is none yet or because it is to wake one, goes as
+`commands`. [GPU-RING]
 
 11.6 **Waiting.** `tell` asks to be told when a ring's head has come to a
 position, and `reached` says that it has, once for each `tell`: whoever is told
