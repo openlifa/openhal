@@ -61,6 +61,7 @@ struct Pretended {
             while (!bytes.empty() && message_command(bytes)) {}
         }
         if (const auto* tell = std::get_if<gpu::Tell>(&*read)) rings[tell->ring].asked.push_back(*tell);
+        if (const auto* fence = std::get_if<gpu::Fence>(&*read); fence && broken != "fence") replies.push_back(gpu::Signalled{fence->timeline, fence->number});
         // Rings go on as far as they can, whichever message came.
         for (auto& [number, ring] : rings) serve(number, ring);
     }
@@ -90,7 +91,7 @@ struct Pretended {
             (void)u64(in), (void)u64(in);
         }
         else if (number == 189) rings.erase(ring);
-        else if (number == 190) (void)u64(in);
+        else if (number == 190 || number == 253) (void)u64(in);    // a ring has come as far as it can when a message was read
         else if (number == 251) rings[ring].messages = u64(in);
         else return false;
         return true;
@@ -146,7 +147,7 @@ static_assert(conformance::GpuHarness<Pretended>);
 std::vector<gpu::Message> every_message() {
     return {gpu::Hello{.format = 1, .registry = 4, .extensions = {3, 70, 385}, .memory_unit = 65536}, gpu::Refused{{"one", "two"}},
             gpu::Memory{5, 1u << 20}, gpu::Forget{5}, gpu::Commands{{std::byte{1}, std::byte{2}}}, gpu::Tell{1, 2}, gpu::Reached{1, 2},
-            gpu::Ended{"why"}, gpu::Lend{77, 5}, gpu::Lent{5, 1u << 20}, gpu::Kept{5, "why"}};
+            gpu::Ended{"why"}, gpu::Lend{77, 5}, gpu::Lent{5, 1u << 20}, gpu::Kept{5, "why"}, gpu::Fence{3, 7}, gpu::Signalled{3, 7}};
 }
 
 }  // namespace
@@ -194,7 +195,7 @@ int main() {
     "one that breaks a clause of §11 is told which"_test = [] {
         for (const auto& [what, clause] : std::initializer_list<std::pair<const char*, std::string_view>>{
                  {"hello", "11.3"}, {"protocol", "11.3"}, {"commands", "11.3"}, {"extensions", "11.3"}, {"unit", "11.4"},
-                 {"head", "11.5"}, {"tell", "11.5"}, {"offset", "11.5"}, {"order", "11.5"}, {"lend", "11.4"}, {"silent", "11.7"}, {"reason", "11.7"}}) {
+                 {"head", "11.5"}, {"tell", "11.5"}, {"offset", "11.5"}, {"order", "11.5"}, {"lend", "11.4"}, {"fence", "11.6"}, {"silent", "11.7"}, {"reason", "11.7"}}) {
             Pretended provider{what};
             const auto report = conformance::check_gpu(provider);
             expect(!report.ok()) << what;

@@ -248,9 +248,10 @@ PL031, `arm,pl031`: seconds since 1970 in UTC, read only, no interrupt) at
 0xd0102000. The virtio devices are at 0xd0000000 + n * 0x1000, at most 64.
 [MACHINE-PROFILE-DEVICES]
 
-8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display (§9.18), sound (§9.19), gpu
-(0.5: virtio-gpu with a 3D context, `virgl` for GL or `venus` for Vulkan, the
-protocol §11 carries in the HAL view). Each is a named capability.
+8.6 **Optional devices:** network (§9.16), block (§9.15), input (§9.17), display
+(§9.18), sound (§9.19), graphics card (§9.20: virtio-gpu with 3D contexts, whose
+programs' commands are Venus', which §11 carries in the HAL view). Each is a named
+capability.
 
 8.7 **Sharing directories** uses virtio-fs, which every Linux kernel built for
 a machine has; a share's tag is at most 36 bytes. Its requests are FUSE's,
@@ -398,8 +399,10 @@ register window, and where in it the notify, interrupt status and acknowledge
 registers are), is given the guest's memory and its interrupt line once, before
 the machine starts, and then answers reads and writes of its registers and is
 told of notifications. All of them come from one thread at a time; the device
-may raise its line from any context. Before the guest's memory goes it is
-detached, and from then on uses neither the memory nor the line.
+may raise its line from any context. One that places memory beside the guest's says
+how many bytes of addresses it needs, and is given them before the machine starts
+with a way to place and to withdraw (§9.10). Before the guest's memory goes it is
+detached, and from then on uses neither the memory nor the line nor the addresses.
 [MACHINE-DEVICE]
 
 9.12 **What the guest writes is untrusted.** A device checks every address,
@@ -488,6 +491,20 @@ that, so the owner takes and gives at the rate of its clock. Neither call waits.
 An owner that asks for more than the guest has queued is given less, and frames
 recorded for a guest that is not recording are dropped. The owner is told when a
 stream starts and stops. [MACHINE-DEVICE]
+
+9.20 **A graphics card** (virtio-gpu with 3D contexts, and no screen) carries the
+commands of the guest's programs to providers of §11: a guest's program has a context,
+and a context a conversation of its own, which ends with it. The capability set is
+`venus`, filled in from what a provider's `hello` says; an extension that hands out
+files or handles of the system's is left out, since a guest could do nothing with
+them. A resource is memory by its number: what the guest makes of no object is a file
+of the machine's, given with `memory` to every context it is attached to, and what it
+makes of an object the context's provider is asked to `lend`. What a guest maps is
+placed at the device's addresses, as ordinary memory. The guest's commands are carried
+out in their order; one that asks for a fence is answered when the fence of its
+timeline is signalled, and holds back no other. A context whose provider has gone
+answers with an error, and so does what names nothing, reaches outside the addresses
+or is more than the device holds. [MACHINE-DEVICE]
 
 # Part three: devices given (0.5, 0.6, draft)
 
@@ -618,7 +635,13 @@ it is to wake one, goes as `commands`. [GPU-RING]
 position, and `reached` says that it has, once for each `tell`: whoever is told
 finds the head there. A user may read the head instead for as long as it sees fit.
 What waits in the driver, for a fence or for a queue, is a command like any other:
-a program whose threads wait gives each a ring of its own. [GPU-RING]
+a program whose threads wait gives each a ring of its own. A `fence` asks the same of
+a timeline: 0 is the connection, whose `commands` before it have then been carried
+out, and any other is the queue that was bound to that number as the format has it
+(`VkDeviceQueueTimelineInfoMESA`), which has then done what it was given. `signalled`
+says so once for each `fence`, those of one timeline in their order, and holds back
+nothing else. While the connection's commands wait, for a ring as a ring may wait for
+another, a user that goes is noticed all the same. [GPU-RING]
 
 11.7 **What the user writes is untrusted.** A provider takes a command out of
 shared memory before it looks at it, checks every length, count and number in it,
@@ -644,6 +667,8 @@ receiver ends the conversation at one it cannot read.
 | 9 | lend | user | object u64, id u32 (not 0) | lent (10) or kept (11) |
 | 10 | lent (+ memory file) | provider | id u32, bytes u64 | — |
 | 11 | kept | provider | id u32, reason string | — |
+| 12 | fence | user | timeline u32, number u64 | signalled (13) |
+| 13 | signalled | provider | timeline u32, number u64 | — |
 
 11.8 What the program draws reaches a person through a display (§6): the program
 gives it frames in shared memory, or the renderer presents to it where both are on
@@ -652,7 +677,7 @@ one machine. The second is not settled in 0.6.
 11.9 A machine's virtio-gpu with a 3D context (§8.6) is served by the same provider,
 one for each context the guest makes: whoever runs the machine gives it the context's
 commands as the format has them, gives and asks for memory by the resources' numbers,
-and places what the guest maps in the device's window (§9.10). [GPU-PROTOCOL]
+and places what the guest maps at the device's addresses (§9.20). [GPU-PROTOCOL]
 
 ## 12. Giving a device
 

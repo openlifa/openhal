@@ -33,15 +33,19 @@ struct Tell { std::uint64_t ring { 0 }; std::uint32_t position { 0 }; };
 // Asks for the file of memory a command allocated without one, by the number of its object. `id` is the file's from then on, as
 // if the user had given it.
 struct Lend { std::uint64_t object { 0 }; std::uint32_t id { 0 }; };
+// Asks to be told when what a timeline was given before this has been carried out: 0 is the connection itself, and any other
+// the queue that was bound to that number when it was made. `number` is the user's own.
+struct Fence { std::uint32_t timeline { 0 }; std::uint64_t number { 0 }; };
 
 // Provider → user.
 struct Reached { std::uint64_t ring { 0 }; std::uint32_t position { 0 }; };     // the position asked for
 struct Ended { std::string reason; };                                           // nothing more is carried out
 struct Lent { std::uint32_t id { 0 }; std::uint64_t bytes { 0 }; };             // + the memory file
 struct Kept { std::uint32_t id { 0 }; std::string reason; };                    // in the place of Lent
+struct Signalled { std::uint32_t timeline { 0 }; std::uint64_t number { 0 }; }; // the fence asked for
 
 // The order is the wire's: a message's number is its place here, from 1. New ones are added at the end.
-using Message = std::variant<Hello, Refused, Memory, Forget, Commands, Tell, Reached, Ended, Lend, Lent, Kept>;
+using Message = std::variant<Hello, Refused, Memory, Forget, Commands, Tell, Reached, Ended, Lend, Lent, Kept, Fence, Signalled>;
 
 // How many handles travel beside a message.
 constexpr std::size_t handles_of(const Message& message) { return std::holds_alternative<Memory>(message) || std::holds_alternative<Lent>(message) ? 1 : 0; }
@@ -79,6 +83,7 @@ void members(T& m, F&& f) {
     else if constexpr (std::is_same_v<M, Lend>) f(m.object, m.id);
     else if constexpr (std::is_same_v<M, Lent>) f(m.id, m.bytes);
     else if constexpr (std::is_same_v<M, Kept>) f(m.id, m.reason);
+    else if constexpr (std::is_same_v<M, Fence> || std::is_same_v<M, Signalled>) f(m.timeline, m.number);
 }
 
 }  // namespace

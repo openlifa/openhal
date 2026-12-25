@@ -46,6 +46,17 @@ struct Description {
     std::optional<std::uint64_t> notify;             // a write here is "there is work"
     std::optional<std::uint64_t> interrupt_status;   // a read gives the line's status word
     std::optional<std::uint64_t> interrupt_ack;      // ones written here are cleared in it
+    std::uint64_t shared { 0 };                      // the bytes of addresses it places memory at (`Window`); 0 for none
+};
+
+// Addresses of the guest's, beside its memory, at which a device places memory while the machine runs (§9.10): files of
+// openkal's, borrowed for the call. Both are asked from any context until the device is detached, and are carried out in
+// their order; `done` is called once with whether it was, from any context.
+struct Window {
+    using Done = std::function<void(bool done)>;
+    std::uint64_t address { 0 }, bytes { 0 };
+    std::function<void(std::uint64_t address, std::uintptr_t file, std::uint64_t bytes, Done done)> place;
+    std::function<void(std::uint64_t address, Done done)>                                           withdraw;
 };
 
 // One device. All calls come from one thread at a time (§9.11).
@@ -53,7 +64,8 @@ class Device {
 public:
     virtual ~Device() = default;
     virtual Description describe() const = 0;
-    // Before the machine starts, once.
+    // Before the machine starts, once; first `window`, where the description asks for addresses.
+    virtual void window(Window) {}
     virtual void attach(Memory memory, Line line) = 0;
     virtual void read(std::uint64_t offset, std::span<std::byte> into) = 0;
     virtual void write(std::uint64_t offset, std::span<const std::byte> from) = 0;

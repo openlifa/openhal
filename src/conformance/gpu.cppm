@@ -47,6 +47,7 @@ struct Stream {
     Stream& notify_ring(std::uint64_t ring, std::uint32_t tail) { return command(190).u64(ring).u32(tail).u32(0); }
     Stream& messages_until(std::uint64_t ring, std::uint64_t number) { return command(251).u64(ring).u64(number); }
     Stream& wait_messages(std::uint64_t number) { return command(252).u64(number); }
+    Stream& wait_ring(std::uint64_t ring, std::uint64_t position) { return command(253).u64(ring).u64(position); }
     Stream& version() { return command(137, true).u64(1); }
 
     // Where the words of a ring are, and its bytes.
@@ -164,6 +165,19 @@ Report check_gpu(H& h) {
     const auto lent = h.receive();
     const auto* kept = lent ? std::get_if<gpu::Kept>(&*lent) : nullptr;
     hold(kept && kept->id == 9 && !kept->reason.empty(), "11.4 what has no memory of the provider's is not lent, and why is said");
+
+    // What the connection is given after it is to wait for a ring is answered after the ring has come there.
+    one.write(Stream{}.version());
+    if (one.load(Stream::kStatus) & detail::kIdle) say(Stream{}.notify_ring(one.number, one.written));
+    say(Stream{}.wait_ring(one.number, one.written));
+    for (const std::uint64_t number : {41, 42}) h.send(gpu::Fence{0, number});
+    bool in_order = true;
+    for (const std::uint64_t number : {41, 42}) {
+        const auto  m  = h.receive();
+        const auto* is = m ? std::get_if<gpu::Signalled>(&*m) : nullptr;
+        in_order = in_order && is && is->timeline == 0 && is->number == number && gpu::reached(one.load(Stream::kHead), one.written);
+    }
+    hold(in_order, "11.6 a fence is signalled when what the connection was given before it has been carried out");
 
     // What is no command ends the conversation, and says so.
     one.write(Stream{}.u32(0x7fff'ffff).u32(0));
