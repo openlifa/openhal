@@ -1,17 +1,17 @@
-// openhal.conformance.device: what every virtual device must hold (SPEC.md §9.11 to §9.13).
+// openhal.conformance.machine: what every virtual device must hold (SPEC.md §9.11 to §9.13).
 //
 // The guest writes anything, anywhere: the check writes a device's registers at random, with a fixed
 // seed, over a memory with guards on both sides.
-export module openhal.conformance.device;
+export module openhal.conformance.machine;
 
 import std;
 import openhal.conformance;
-import openhal.device;
+import openhal.machine;
 
 export namespace openhal::conformance {
 
 // `rounds` random accesses; the same seed gives the same ones.
-Report check_device(device::Device& device, std::uint32_t rounds = 20000, std::uint64_t seed = 20261223);
+Report check_device(machine::Device& device, std::uint32_t rounds = 20000, std::uint64_t seed = 20261223);
 
 }  // namespace openhal::conformance
 
@@ -23,7 +23,7 @@ namespace {
 
 constexpr std::size_t kGuard = 4096, kGuarded = 1u << 20;
 
-std::uint64_t read_number(device::Device& device, std::uint64_t offset, std::size_t size) {
+std::uint64_t read_number(machine::Device& device, std::uint64_t offset, std::size_t size) {
     std::array<std::byte, 8> bytes{};
     device.read(offset, std::span(bytes).first(size));
     std::uint64_t value = 0;
@@ -31,7 +31,7 @@ std::uint64_t read_number(device::Device& device, std::uint64_t offset, std::siz
     return value;
 }
 
-void write_number(device::Device& device, std::uint64_t offset, std::size_t size, std::uint64_t value) {
+void write_number(machine::Device& device, std::uint64_t offset, std::size_t size, std::uint64_t value) {
     std::array<std::byte, 8> bytes{};
     for (std::size_t i = 0; i < 8; ++i) bytes[i] = static_cast<std::byte>(value >> (8 * i));
     device.write(offset, std::span(bytes).first(size));
@@ -39,7 +39,7 @@ void write_number(device::Device& device, std::uint64_t offset, std::size_t size
 
 }  // namespace
 
-Report check_device(device::Device& device, std::uint32_t rounds, std::uint64_t seed) {
+Report check_device(machine::Device& device, std::uint32_t rounds, std::uint64_t seed) {
     Report r;
     const auto hold = [&](bool b, std::string_view what) {
         if (b) ++r.held;
@@ -54,7 +54,7 @@ Report check_device(device::Device& device, std::uint32_t rounds, std::uint64_t 
     std::ranges::fill(guest, std::byte{0});
     std::atomic<std::uint32_t> status{0};
     std::atomic<std::uint32_t> raised{0};
-    device.attach(device::Memory(guest), device::Line{&status, [&raised] { ++raised; }});
+    device.attach(machine::Memory(guest), machine::Line{&status, [&raised] { ++raised; }});
 
     if (description.hardware_id == "LNRO0005") {    // virtio-mmio
         hold(read_number(device, 0x000, 4) == 0x74726976, "8.6 virtio-mmio: the magic value");
