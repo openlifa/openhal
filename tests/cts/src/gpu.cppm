@@ -6,18 +6,13 @@ export module openhal.conformance.gpu;
 
 import std;
 import openhal.conformance;
+export import openhal.conformance.provider;
 import openhal.gpu;
 
 export namespace openhal::conformance {
 
 template <class H>
-concept GpuHarness = requires(H& h, const gpu::Message& m, std::uint64_t bytes) {
-    // New shared memory of so many bytes, zero, which the next Memory carries; the harness keeps every one mapped.
-    { h.memory(bytes) } -> std::same_as<std::span<std::byte>>;
-    h.send(m);
-    // The provider's next message; nothing when it is gone or has been silent too long.
-    { h.receive() } -> std::same_as<std::optional<gpu::Message>>;
-};
+concept GpuHarness = ProviderHarness<H, gpu::Message>;
 
 }  // namespace openhal::conformance
 
@@ -47,6 +42,7 @@ struct Stream {
     Stream& notify_ring(std::uint64_t ring, std::uint32_t tail) { return command(190).u64(ring).u32(tail).u32(0); }
     Stream& messages_until(std::uint64_t ring, std::uint64_t number) { return command(251).u64(ring).u64(number); }
     Stream& wait_messages(std::uint64_t number) { return command(252).u64(number); }
+    Stream& wait_ring(std::uint64_t ring, std::uint64_t position) { return command(253).u64(ring).u64(position); }
     Stream& version() { return command(137, true).u64(1); }
 
     // Where the words of a ring are, and its bytes.
@@ -80,26 +76,18 @@ template <GpuHarness H>
 Report check_gpu(H& h) {
     using detail::Ring, detail::Stream;
     Report r;
-    const auto hold = [&](bool b, std::string_view what) {
-        if (b) ++r.held;
-        else r.failed.emplace_back(what);
-        return b;
-    };
-    const auto first = h.receive();
-    const auto* hello = first ? std::get_if<gpu::Hello>(&*first) : nullptr;
-    if (!hold(hello && hello->protocol == gpu::kProtocol && hello->commands == gpu::kVenus && hello->format == 1 && hello->registry != 0,
-              "11.3 a provider says first what it takes, and it takes Venus' commands"))
-        return r;
-    hold(std::ranges::adjacent_find(hello->extensions, std::greater_equal{}) == hello->extensions.end(),
-         "11.3 the extensions it knows are ascending");
-    if (!hold(std::has_single_bit(hello->memory_unit) && hello->memory_unit >= 4096 && hello->memory_unit <= 1u << 20,
-              "11.4 memory is given in units of a page or some"))
-        return r;
+    const auto hold = [&](bool b, std::string_view what) { return r.hold(b, what); };
+    const auto hello = meets<gpu::Message>(h, r, gpu::kInterface);
+    if (!hello) return r;
+    const auto  second = h.receive();
+    const auto* takes  = second ? std::get_if<gpu::Takes>(&*second) : nullptr;
+    if (!hold(takes && takes->commands == gpu::kVenus && takes->format == 1 && takes->registry != 0, "11.3 it says next which commands it takes, and takes Venus'")) return r;
+    hold(std::ranges::adjacent_find(takes->extensions, std::greater_equal{}) == takes->extensions.end(), "11.3 the extensions it knows are ascending");
 
     const auto give = [&](std::uint32_t id) {
         const auto unit   = std::max<std::uint64_t>(hello->memory_unit, 65536);
         const auto memory = h.memory(unit);
-        if (memory.size() == unit) h.send(gpu::Memory{id, unit});
+        if (memory.size() == unit) h.send(provider::Memory{id, unit});
         return memory;
     };
     const auto say = [&](const Stream& s) { h.send(gpu::Commands{s.bytes}); };
@@ -156,17 +144,33 @@ Report check_gpu(H& h) {
     hold(done(one) && word(0) == 137, "11.5 a ring goes on when the message it waits for was read");
 
     say(Stream{}.destroy_ring(two.number));
-    h.send(gpu::Forget{3});
+    h.send(provider::Forget{3});
     one.write(Stream{}.replies(2, 0, 64).version());
     hold(done(one), "11.4 memory is forgotten, and the rest goes on");
+
+    h.send(gpu::Lend{12345, 9});
+    const auto lent = h.receive();
+    const auto* kept = lent ? std::get_if<gpu::Kept>(&*lent) : nullptr;
+    hold(kept && kept->memory == 9 && !kept->reason.empty(), "11.4 what has no memory of the provider's is not lent, and why is said");
+
+    // What the connection is given after it is to wait for a ring is answered after the ring has come there.
+    one.write(Stream{}.version());
+    if (one.load(Stream::kStatus) & detail::kIdle) say(Stream{}.notify_ring(one.number, one.written));
+    say(Stream{}.wait_ring(one.number, one.written));
+    for (const std::uint64_t number : {41, 42}) h.send(gpu::Fence{0, number});
+    bool in_order = true;
+    for (const std::uint64_t number : {41, 42}) {
+        const auto  m  = h.receive();
+        const auto* is = m ? std::get_if<gpu::Signalled>(&*m) : nullptr;
+        in_order = in_order && is && is->timeline == 0 && is->number == number && gpu::reached(one.load(Stream::kHead), one.written);
+    }
+    hold(in_order, "11.6 a fence is signalled when what the connection was given before it has been carried out");
 
     // What is no command ends the conversation, and says so.
     one.write(Stream{}.u32(0x7fff'ffff).u32(0));
     if (one.load(Stream::kStatus) & detail::kIdle) say(Stream{}.notify_ring(one.number, one.written));
     h.send(gpu::Tell{one.number, one.written});
-    const auto last = h.receive();
-    const auto* ended = last ? std::get_if<gpu::Ended>(&*last) : nullptr;
-    hold(ended && !ended->reason.empty() && !h.receive(), "11.7 what is no command ends the conversation, with its reason");
+    ends<gpu::Message>(h, r, "11.7 what is no command ends the conversation, with its reason");
     return r;
 }
 

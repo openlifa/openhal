@@ -14,7 +14,7 @@ export namespace openhal::conformance {
 
 template <class H>
 concept MachineHarness = requires(H& h, const cpu::Message& m, std::uint64_t bytes, std::size_t event) {
-    // The memory file the next Create carries, mapped: `bytes` long, zero.
+    // The memory file the next Create or Place carries, mapped: `bytes` long, zero.
     { h.memory(bytes) } -> std::same_as<std::span<std::byte>>;
     h.send(m);
     // The provider's next message; nothing when it is gone or has been silent too long.
@@ -197,11 +197,7 @@ std::optional<T> expect(H& h) {
 template <MachineHarness H>
 const Programs* made(H& h, Report& r, std::uint32_t processors,
                      std::pair<std::span<const std::uint8_t>, std::span<const std::uint8_t>> (*placed)(const Programs&)) {
-    const auto hold = [&](bool b, std::string_view what) {
-        if (b) ++r.held;
-        else r.failed.emplace_back(what);
-        return b;
-    };
+    const auto hold = [&](bool b, std::string_view what) { return r.hold(b, what); };
     const auto first = h.receive();
     const auto* hello = first ? std::get_if<cpu::Hello>(&*first) : nullptr;
     const auto found = !hello ? kPrograms.end()
@@ -261,10 +257,23 @@ Report check_processors(H& h) {
     h.send(cpu::Register{0xd0000070, cpu::RegisterKind::read, static_cast<std::uint32_t>(cpu::kRegisterBytes)});
     const auto outside = detail::expect<cpu::Refused>(h);
     hold(outside && !outside->reasons.empty(), "9.9 a register outside the shared registers is refused");
+    constexpr std::uint64_t kBeside = 1u << 30, kBytes = 1u << 16;
+    const auto place = [&](std::uint64_t address) {
+        h.memory(kBytes);
+        h.send(cpu::Place{address, kBytes});
+    };
+    place(kBeside);
+    hold(detail::expect<cpu::Done>(h).has_value(), "9.10 memory is placed beside the guest's");
+    place(0x1000);
+    hold(detail::expect<cpu::Refused>(h).has_value(), "9.10 memory is not placed where there is some");
     h.send(cpu::Run{});
     h.send(cpu::Pause{});
     hold(detail::expect<cpu::Paused>(h).has_value(), "9.5 a running machine pauses, a waiting processor too");
     h.send(cpu::Run{});
+    h.send(cpu::Withdraw{kBeside});
+    hold(detail::expect<cpu::Done>(h).has_value(), "9.10 memory is withdrawn while the machine runs");
+    h.send(cpu::Withdraw{kBeside});
+    hold(detail::expect<cpu::Refused>(h).has_value(), "9.10 what is not there is not withdrawn");
     h.send(cpu::Stop{});
     const auto ended = detail::expect<cpu::Ended>(h);
     hold(ended && ended->how == cpu::End::stopped, "9.5 a machine stops, and says that it did");
@@ -313,11 +322,7 @@ Report check_guest(H& h) {
 template <MachineHarness H>
 Report check_start(H& h) {
     Report r;
-    const auto hold = [&](bool b, std::string_view what) {
-        if (b) ++r.held;
-        else r.failed.emplace_back(what);
-        return b;
-    };
+    const auto hold = [&](bool b, std::string_view what) { return r.hold(b, what); };
     const auto* programs = detail::made(h, r, 2, +[](const detail::Programs& p) { return std::pair{p.starter, p.started}; });
     if (!programs) return r;
     h.send(cpu::Run{});

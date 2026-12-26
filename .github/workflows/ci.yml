@@ -66,4 +66,4 @@ jobs:
           mcpp toolchain default "$spec"
 
       - name: Test
-        run: mcpp test
+        run: mcpp test --workspace
