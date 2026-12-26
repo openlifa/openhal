@@ -270,7 +270,8 @@ one lies --- rows of pixels of four bytes, blue, green, red and opacity, colours
 which rectangles of it changed since the frame before, all of it where none is said. The provider
 answers `shown` when a person can see it, with the time. Until then the user draws no other
 frame of that display; and the memory of a frame is the user's again when a **later** one was
-shown. A display may be of another size than the frame meanwhile, since a person changes a
+shown. The opacity counts where the user draws the frame around what it `open`ed itself (§6.7); any other
+picture is opaque, whatever it says. A display may be of another size than the frame meanwhile, since a person changes a
 hosted one: the picture then lies at its top left, and what it does not cover is black. A display
 nobody can see (`state`) shows no frames, and answers none until it is seen. [DISPLAY-FRAME]
 

@@ -122,6 +122,10 @@ Report check_display(H& h) {
     bool goes_on = true;
     for (std::uint64_t n = 3; n < 23 && goes_on; ++n) goes_on = frame(n % 2 ? one : two, n).has_value();
     hold(goes_on, "6.5 frames follow one another from two memories");
+    // What a card or a guest draws says nothing of opacity, or whatever was there.
+    fill(two, {0, 0, 32, 32}, kBlue & 0xffffff);
+    hold(frame(two, 24) && sees({{5, 5, kBlue}, {w - 5, t - 5, kRed}}), "6.5 a picture within the system's frame, or upon a whole display, is opaque");
+    fill(two, {0, 0, 32, 32}, kGreen);
 
     // The pointer, in the ways there are.
     auto arrow = canvas(3, 24, 24);
