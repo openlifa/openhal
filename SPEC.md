@@ -283,10 +283,12 @@ hosted one the system moves it. [DISPLAY-POINTER]
 
 6.7 Where this system lives on another, its displays are that one's windows. `open` asks for
 one under a number of the user's choosing from 2^31 on: its title, its size in device pixels at the density 120, and
-whether the system draws a frame around it. One that lies `beside` another, at a place upon that, is for what reaches
-over the edge of it --- a menu --- and goes when a person presses elsewhere. The answer is a
+whether the system draws a frame around it. One that is `of` another, and goes with it, is what it is said `as`: a
+dialog of it, which may keep a person from the other until it is done with; or what reaches over the edge of it, at a
+place upon it --- a menu, which is typed to; a list, which is pointed at alone; a tip, which is only looked at. These go
+when a person presses elsewhere. The answer is a
 `display`, or `gone` with the reason. `state` says whether it is typed to, seen, as large as the
-screen, or put away. `set` says how the user would have all of this, its title, its icon, its size and those it
+screen, or put away; and, where the system tells, what of the screen it is on is there for others beside it. `set` says how the user would have all of this, its title, its icon, its size and those it
 may have; who changes the title alone repeats what `state` said last. It is a request, and the
 system may decline. A person who closes it has not closed it: `asked` says so, and
 the user `shut`s it or not. Where the user draws the frame itself, `areas` say which parts of the
@@ -352,10 +354,10 @@ Every number of a rectangle is its left, top, width and height.
 | 36 | shown | P | display u32, number u64, when u64 |
 | 37 | pointer | U | display u32, name string, memory u32 (0: none), offset u64, width u32, height u32, hot x u32, hot y u32 |
 | 38 | point | U | display u32, x u32, y u32 |
-| 39 | open | U | display u32, title string, width u32, height u32, framed u8, beside u32 (0: none), x u32, y u32 (two's complement) |
+| 39 | open | U | display u32, title string, width u32, height u32, framed u8, as u32 (0 a window, 1 a dialog, 2 one that keeps from the other, 3 a menu, 4 a list, 5 a tip), of u32 (0: none), x u32, y u32 (two's complement) |
 | 40 | shut | U | display u32 |
 | 41 | asked | P | display u32 |
-| 42 | state | P | display u32, flags u32 (1 typed to, 2 seen, 4 maximised, 8 all of the screen, 16 put away) |
+| 42 | state | P | display u32, flags u32 (1 typed to, 2 seen, 4 maximised, 8 all of the screen, 16 put away), room x u32, y u32, width u32, height u32: the screen from the display's top left, in its pixels, two's complement (without a size: not known) |
 | 43 | set | U | display u32, title string, flags u32 (of 4, 8, 16; 32: before the others), least width, height u32 u32, most width, height u32 u32 (0: any), width, height u32 u32 (0: as it is), icon: memory u32 (0: none), offset u64, side u32; sizes in the display's pixels |
 | 44 | areas | U | display u32, areas list of u32, five each: what (0 move, 1 to 8 the edges from the top left round, 9 put away, 10 maximise, 11 close), then a rectangle |
 | 45 | menu | U | display u32, x u32, y u32: the system's own menu of the window |

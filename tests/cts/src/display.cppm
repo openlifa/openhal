@@ -171,7 +171,7 @@ Report check_display(H& h) {
         }
         h.send(Set{.display = id, .title = "another title", .least_width = 200, .least_height = 100});
         // A menu beside it, over its edge.
-        h.send(Open{.display = kAskedFor + 2, .title = {}, .width = 120, .height = 160, .framed = false, .beside = id, .x = 20, .y = 30});
+        h.send(Open{.display = kAskedFor + 2, .title = {}, .width = 120, .height = 160, .framed = false, .as = As::menu, .of = id, .x = 20, .y = 30});
         const auto menu = until(std::type_identity<Display>{}, [](const Display& d) { return d.display == kAskedFor + 2; });
         hold(menu.has_value(), "6.7 a display beside another comes");
         h.send(Shut{kAskedFor + 2});

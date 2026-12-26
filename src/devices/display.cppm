@@ -107,15 +107,18 @@ struct Point {
     static void members(auto& m, auto&& f) { f(m.display, m.x, m.y); }
 };
 
-// A display of the system beneath (§6.7).
+// A display of the system beneath (§6.7), and what it is to another.
+enum class As : std::uint8_t { window, dialog, modal, menu, list, tip };
+constexpr bool beside(As as) { return as >= As::menu; }    // it has a place upon the other, and goes when a person presses elsewhere
 struct Open {
     static constexpr std::uint32_t kNumber = 39;
     std::uint32_t display { kAskedFor };
     std::string   title;
     std::uint32_t width { 0 }, height { 0 };
     bool          framed { true };
-    std::uint32_t beside { 0 }, x { 0 }, y { 0 };      // upon another, two's complement
-    static void members(auto& m, auto&& f) { f(m.display, m.title, m.width, m.height, m.framed, m.beside, m.x, m.y); }
+    As            as { As::window };
+    std::uint32_t of { 0 }, x { 0 }, y { 0 };          // another, and where upon it, two's complement
+    static void members(auto& m, auto&& f) { f(m.display, m.title, m.width, m.height, m.framed, m.as, m.of, m.x, m.y); }
 };
 struct Shut {
     static constexpr std::uint32_t kNumber = 40;
@@ -131,7 +134,8 @@ namespace is { inline constexpr std::uint32_t typed_to = 1, seen = 2, maximised 
 struct State {                                         // provider → user
     static constexpr std::uint32_t kNumber = 42;
     std::uint32_t display { 0 }, flags { 0 };
-    static void members(auto& m, auto&& f) { f(m.display, m.flags); }
+    std::uint32_t room_x { 0 }, room_y { 0 }, room_width { 0 }, room_height { 0 };    // the screen, from its own top left; no size: not known
+    static void members(auto& m, auto&& f) { f(m.display, m.flags, m.room_x, m.room_y, m.room_width, m.room_height); }
 };
 struct Set {
     static constexpr std::uint32_t kNumber = 43;
@@ -252,6 +256,7 @@ namespace openhal::display {
 template <class E, E Last> struct From0 { static constexpr E first {}, last { Last }; };
 }
 template <> struct openhal::wire::Range<openhal::display::Origin> : openhal::display::From0<openhal::display::Origin, openhal::display::Origin::remote> {};
+template <> struct openhal::wire::Range<openhal::display::As> : openhal::display::From0<openhal::display::As, openhal::display::As::tip> {};
 template <> struct openhal::wire::Range<openhal::display::Purpose> : openhal::display::From0<openhal::display::Purpose, openhal::display::Purpose::lines> {};
 template <> struct openhal::wire::Range<openhal::display::Place> : openhal::display::From0<openhal::display::Place, openhal::display::Place::over> {};
 template <> struct openhal::wire::Range<openhal::display::What> : openhal::display::From0<openhal::display::What, openhal::display::What::save> {};
