@@ -12,7 +12,7 @@ GPUs, terminals and disks, and a virtual machine's processors and devices. The s
 
 ```toml
 [dependencies]
-openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "<commit>" }   # until it is indexed
+openlifa.openhal = "0.7.0"
 ```
 
 ```cpp
