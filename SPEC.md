@@ -332,7 +332,10 @@ motion that leads nowhere is `REL_X`, `REL_Y`; a wheel turns in 120ths of a notc
 (`REL_WHEEL_HI_RES`, `REL_HWHEEL_HI_RES`). Touches are in slots (`ABS_MT_*`); a pen has `ABS_PRESSURE`
 and `ABS_TILT_X`, `ABS_TILT_Y`; a gamepad's buttons and sticks are by their place on it, as
 Linux's gamepad document names them. A pointer that comes to a display and leaves it says
-`BTN_TOOL_MOUSE` 1 and 0. A `report` holds what happened at one time, whole, and says when. A key that
+`BTN_TOOL_MOUSE` 1 and 0. While a button of a pointer is held upon a hosted display, the provider goes
+on saying where the pointer is by that display, the release included, and that may be outside it: less
+than 0 or more than 32767; a pointer with no button held, a touch and a pen are within. A `report`
+holds what happened at one time, whole, and says when. A key that
 is held repeats with the value 2. When a device goes, or the display it is bound to is no longer
 typed to, whatever was held is let go by a report of its own. `effect` lights a keyboard's
 lamps and shakes a gamepad. [INPUT-REPORT]
