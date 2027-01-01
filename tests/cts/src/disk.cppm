@@ -34,6 +34,8 @@ Report check_disk(H& h) {
     auto one = *std::move(made);
     const auto unit = one->traits().unit;
     hold(std::has_single_bit(unit) && unit >= 512 && !one->traits().read_only, "9.15 a disk says in which pieces it takes room, and that it is written");
+    const auto apart = one->traits().apart;
+    hold(std::has_single_bit(apart) && apart >= 512 && apart <= 1u << 16, "9.15 a disk says at which size a write is kept apart");
     hold(has(*one, 0, 4096, 0) && has(*one, kSize - 512, 512, 0), "9.15 a new disk holds zeroes, to its end");
     hold(one->write(512, filled(1024, 1)) && one->write(kFar - 512, filled(4096, 2)) && has(*one, 512, 1024, 1) && has(*one, kFar - 512, 4096, 2)
              && has(*one, 0, 512, 0) && has(*one, 1536, 512, 0) && has(*one, kFar + 3584, 512, 0),

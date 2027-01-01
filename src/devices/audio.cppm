@@ -100,7 +100,19 @@ struct Closed {                                        // a stream that was not 
     static void members(auto& m, auto&& f) { f(m.stream, m.reason); }
 };
 
-using Own = std::variant<Endpoint, Open, Start, Stop, Volume, Close, Tell, Reached, Closed>;
+// Over a stream of bytes, where each side has a ring of its own (§5.7).
+struct Sound {                                         // + the frames, which follow it
+    static constexpr std::uint32_t kNumber = 105;
+    std::uint32_t stream { 1 }, position { 0 }, bytes { 0 };
+    static void members(auto& m, auto&& f) { f(m.stream, m.position, m.bytes); }
+};
+struct Heard {                                         // whoever reads has read to there
+    static constexpr std::uint32_t kNumber = 106;
+    std::uint32_t stream { 1 }, position { 0 }, lacked { 0 }, delay { 0 };
+    static void members(auto& m, auto&& f) { f(m.stream, m.position, m.lacked, m.delay); }
+};
+
+using Own = std::variant<Endpoint, Open, Start, Stop, Volume, Close, Tell, Reached, Closed, Sound, Heard>;
 using Message = wire::Join<provider::Common, Own>;
 
 std::vector<std::byte> encode(const Message& message);

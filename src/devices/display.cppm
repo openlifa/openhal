@@ -238,8 +238,42 @@ struct Looks {                                         // provider → user
     static void members(auto& m, auto&& f) { f(m.dark, m.still); }
 };
 
+// Over a stream of bytes alone (§6.14, §6.15).
+struct Shifted {                                       // what lay there lies elsewhere now; before the frame
+    static constexpr std::uint32_t kNumber = 55;
+    std::uint32_t display { 0 }, from_x { 0 }, from_y { 0 }, width { 0 }, height { 0 }, x { 0 }, y { 0 };
+    static void members(auto& m, auto&& f) { f(m.display, m.from_x, m.from_y, m.width, m.height, m.x, m.y); }
+};
+struct File {                                          // provider → user, in the place of `files`; what it holds follows it
+    static constexpr std::uint32_t kNumber = 56;
+    std::uint64_t number { 0 };
+    std::string   name;                                // empty: no more of them
+    std::uint64_t bytes { 0 };
+    static void members(auto& m, auto&& f) { f(m.number, m.name, m.bytes); }
+};
+// A rectangle of the frame that comes next, in another form than pixels (§6.16): its bytes follow it.
+struct Coded {
+    static constexpr std::uint32_t kNumber = 57;
+    std::uint32_t display { 0 }, sequence { 0 };
+    std::string   form;                                // `hevc`, and the others of openhal.codec; or another's, by its name and version
+    bool          whole { false };                     // refers to none before it
+    std::uint32_t x { 0 }, y { 0 }, width { 0 }, height { 0 }, bytes { 0 };
+    static void members(auto& m, auto&& f) { f(m.display, m.sequence, m.form, m.whole, m.x, m.y, m.width, m.height, m.bytes); }
+};
+struct Decodes {                                       // provider → user: the forms it reads
+    static constexpr std::uint32_t kNumber = 58;
+    std::uint32_t            display { 0 };
+    std::vector<std::string> forms;
+    static void members(auto& m, auto&& f) { f(m.display, m.forms); }
+};
+struct Lacking {                                       // provider → user: the next of this sequence is to be whole
+    static constexpr std::uint32_t kNumber = 59;
+    std::uint32_t display { 0 }, sequence { 0 };
+    static void members(auto& m, auto&& f) { f(m.display, m.sequence); }
+};
+
 using Own = std::variant<Display, Take, Leave, Frame, Shown, Pointer, Point, Open, Shut, Asked, State, Set, Areas, Menu, Hold, Typing, Text, Offer, Ask,
-                         Give, Files, Pick, Looks>;
+                         Give, Files, Pick, Looks, Shifted, File, Coded, Decodes, Lacking>;
 using Message = wire::Join<provider::Common, Own, input::Own>;
 
 std::vector<std::byte> encode(const Message& message);

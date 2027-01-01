@@ -1,4 +1,4 @@
-# openhal Specification, version 0.7 (parts two and three: draft)
+# openhal Specification, version 0.8 (parts two and three: draft)
 
 ## 1. Scope
 
@@ -10,7 +10,7 @@ and several are there at once.
 It has one model for every device (§3): what a device is known by, how it is
 told that one comes and goes, the conversation in which it is used, the rights
 it is given with, and the memory both sides share. A **class** of devices ---
-sound (§5), displays and input (§6), terminals (§10), GPUs (§11) --- adds what
+sound (§5), displays and input (§6), terminals (§10), GPUs (§11), video (§13) --- adds what
 is its own: how its data goes. What means the same for every device is said
 once, in §3; what does not is said by its class.
 
@@ -19,7 +19,11 @@ on (§8, §9, draft), terminals and how a device is given (§10, §12, draft), a
 GPUs across a boundary (§11). 0.7 states the model of §3 and has every class but
 terminals follow it, gives displays, input and sound across a boundary, and
 states how disks are made and kept (§9.15). It takes out of displays what is no
-device's.
+device's. 0.8 has another computer's devices: the same conversation over a stream of
+bytes (§3, *Over a stream*), sound (5.7) and pictures (6.13) upon it; video, encoded and
+decoded (§13), also for the pictures that go to another computer (6.16); and the size a disk's
+writes are kept apart at (§9.15). A class keeps the
+version at which what it says between two programs of one computer last changed.
 
 What is a device and what is not is decided by one question: with the desktop taken
 away and one program and the hardware left, is it still there? A monitor, a key and a
@@ -65,7 +69,7 @@ holds no implementation and depends on nothing but the standard library.
 ### Which there are
 
 3.1 A source lists the devices of one kind: `gpu`, `display`, `audio-output`,
-`audio-input`, `input`, `terminal` (0.5).
+`audio-input`, `input`, `terminal` (0.5), `codec` (0.8).
 
 3.2 It answers with the devices (possibly none), or with *could not read* and
 its reason. A failure to read is never an empty list.
@@ -81,7 +85,8 @@ driver interface: `drm`, `nvidia`, `dxg`, `metal`, `dxgi`), `default` (`1`,
 the system's default audio endpoint). 0.5: `terminal-kind` (`console`, `virtual`,
 `remote`; a terminal); `driver-version` (a GPU's kernel driver version, which a
 user-space driver given with it must match, §12.4); `api` (a GPU's interfaces,
-comma-separated: `vulkan`, `gl`, `metal`, `d3d12`).
+comma-separated: `vulkan`, `gl`, `metal`, `d3d12`). 0.8: `at` (any device of another
+computer's: what its person calls that computer).
 
 ### The conversation (0.7)
 
@@ -112,6 +117,7 @@ provider that states it, and for the check:
 | input (§6.10) | `input`, `gamepad`, `layout` |
 | audio (§5) | `play`, `record` |
 | gpu (§11) | `render`, `compute` |
+| codec (§13) | `encode`, `decode` |
 
 A part is there whole or not at all. A message of one that is not stated is answered by nothing,
 unless its class has an answer that says no. [PROVIDER-PARTS]
@@ -129,14 +135,14 @@ little-endian, in the order given; a string or a list is a 32-bit count and then
 enumeration is 32 bits, a truth 8. A message is at most 4096 bytes, with at most 8 handles. Numbers
 from 1 to 31 are of every class; each class has 32 of its own, so that one connection may carry
 several and a number is never two messages: display from 32, input from 64, audio from 96, gpu
-from 128, terminal from 160. *P* is from the provider, *U* from the user.
+from 128, terminal from 160, codec from 192. *P* is from the provider, *U* from the user.
 
 | No. | Message | From | Fields |
 |---|---|---|---|
 | 1 | hello | P, first and unasked | protocol u32 (1), interfaces list of strings, parts list of strings, memory unit u64 |
 | 2 | refused | P, in the place of hello | reasons list of strings |
 | 3 | ended | P | reason string: nothing more is done |
-| 4 | there | P | number u32 (not 0), kind u32 (0 gpu, 1 display, 2 audio-output, 3 audio-input, 4 input, 5 terminal), id string, name string, vendor string, traits list of (name string, value string) |
+| 4 | there | P | number u32 (not 0), kind u32 (0 gpu, 1 display, 2 audio-output, 3 audio-input, 4 input, 5 terminal, 6 codec), id string, name string, vendor string, traits list of (name string, value string) |
 | 5 | gone | P | number u32, reason string |
 | 6 | memory (+ file) | U | memory u32 (not 0), bytes u64 |
 | 7 | forget | U | memory u32 |
@@ -145,6 +151,34 @@ from 128, terminal from 160. *P* is from the provider, *U* from the user.
 what was given, takes what it acts upon out of shared memory before it looks at it, and ends the
 conversation at what does not fit or cannot be read: `ended` says why, and nothing more is done. A
 user whose provider is gone starts another and begins anew. [PROVIDER-UNTRUSTED]
+
+### Over a stream (0.8)
+
+3.13 Where the two sides share no memory and pass no handles --- over a network, or through a
+machine's channel --- the same messages go over a stream of bytes, each preceded by its length in
+32 bits. `memory`, `forget`, `files`, `tell` and `reached` are not said there. What a message would have in memory
+or in a file follows it, preceded by the length of what follows in 32 bits: the rows of a picture
+without gaps, of a `frame` those of each changed rectangle in turn; or what is given. Where that is
+shorter than what it stands for it is one block of LZ4; it is never longer. At most 2^28 bytes belong
+to a message. Of a place in memory the message then says only whether there is one: a memory of 0 is none,
+and its offset means nothing. [STREAM-CARRIED]
+
+3.14 A provider over a stream states the part `far`, beside the parts of its classes. Each of its
+devices has the trait `at`, and a display the origin `remote`. What it says of them is what their
+computer says of them: a user that knows the devices of its own knows these. Numbers a user
+chooses are its own, as they are in its other conversations. [STREAM-DEVICES]
+
+3.15 **A stream that ends is a device that is unplugged.** Every device of it is gone, whatever is
+held is let go, and a stream that comes after it begins anew. Whoever lends a device may end the
+stream at any time, and need not say why. [STREAM-ENDS]
+
+3.16 A time said over a stream is of the clock of the computer that says it. Two of them say what
+passed between; one says nothing to the other computer. Who gives these devices on to a program of its own computer
+gives each time as its own clock had it when the message came, no earlier than the one before. [STREAM-TIME]
+
+3.17 **Who is between.** A program that uses such devices need not know the stream: one that stands at each
+end, a user of the provider there and a provider to the user here, makes of memory what follows a message, and back.
+It adds no right: what the one there was not given, the one here does not state. [STREAM-BETWEEN]
 
 ## 4. Conformance
 
@@ -164,7 +198,7 @@ the concept, and when run, holds that:
 4.6 the same devices listed twice have the same ids.
 
 A provider is held to §3.5 to §3.12 by `check_provider`, whichever class it has, and to its class by
-that one's check. The checks are a package of their own, `openhal-conformance`, which an
+that one's check; those of another computer (§3.13 to §3.17) through the two that stand between, by the same checks. The checks are a package of their own, `openhal-conformance`, which an
 implementation's tests depend on and nothing else does.
 
 ## 5. Sound (0.7)
@@ -228,6 +262,15 @@ does not go on is `closed` with its reason, and the rest goes on.
 | 102 | tell | U | stream u32, position u32 |
 | 103 | reached | P | stream u32, position u32 |
 | 104 | closed | P | stream u32, reason string |
+| 105 | sound | U, P | stream u32, position u32, bytes u32, whole frames: over a stream of bytes alone (5.7) |
+| 106 | heard | P, U | stream u32, position u32, lacked u32, delay u32: the same |
+
+5.7 **Over a stream of bytes** (§3.13) each side has a ring of its own, `frames` long, and no memory is named. `sound` carries
+frames, which follow it, from a position on: of an output the user says it, of an input the provider. `heard`
+says to which position whoever reads has read, with `lacked` and `delay` as the ring's head has them: a provider of an
+output says it while the stream runs, every 20 milliseconds at least, and the user of an input as often. Who writes says no more than
+the other's ring has room for; of an input what finds no room is left out, counted in `lacked` of the next `heard`, which the
+provider says of its own, and the positions go on over it. [SOUND-FAR]
 
 ## 6. Displays and input (0.7)
 
@@ -345,6 +388,35 @@ a level (0 plain, 1 with Shift, 2 with AltGr, 3 with both) a character. Text is 
 what a layout, a compose sequence or an input method makes of keys is the desktop's.
 [INPUT-LAYOUT]
 
+### Displays over a stream (0.8)
+
+6.13 **Frames under way.** Over a stream of bytes (§3.13) the user need not wait for `shown` before the next frame of a
+display. Each says what is other than in the one before it, whether a person saw that or not; the first of a size, and the
+first after `take`, is whole. The provider shows the newest that is whole and says `shown` of that one, which is the answer for
+all before it. How many are under way is for the user to judge, by how long one waits before it goes: no longer than until the next
+picture of the display. What would wait longer is left out before it is said, and the next has what it had. [DISPLAY-FAR]
+
+6.14 `shifted` says, before a frame, that what lay in a rectangle of the picture lies at another place now: what a person
+scrolls. It holds for the picture before that frame, and of several each for what the one before it made. What was
+there stays, where nothing lies upon it. [DISPLAY-SHIFTED]
+
+6.15 `file` gives a file in the place of `files`: the last part of its name, and what it holds, which follows it. Directories are not
+given. One without a name says that there are no more. [DISPLAY-FILE]
+
+6.16 **Parts of a picture in another form.** A rectangle of a picture that changes as a whole again and again --- a film, a game,
+what is drawn in three dimensions --- goes as `coded`: what lies there now, in a form that has a name. `decodes` says which forms the provider
+reads: those of §13.1, and others by the name and the version their own specification gives them (`<who>.<form>@<version>`), as the drawing
+commands of a toolkit. What it did not name is given as pixels. The form is the user's choice for every frame anew. [DISPLAY-CODED]
+
+6.17 A `coded` comes before the frame it is of, and is a part of it: both are seen at once. What follows one
+another at a place is a sequence, under a number of the user's choosing: what a `coded` of it says may refer to those before it, unless it
+says that it is whole. Its picture is as large as its rectangle, whose sides are even; one of another size begins with a whole one. A
+sequence the provider cannot go on with is `lacking`: the user says the next of it whole, and until then what lay there stays.
+A frame that changes nothing beside says one rectangle without a size. [DISPLAY-CODED]
+
+6.18 A picture that lost something on its way in such a form is made exact by the user once it rests, with a
+frame that has those rectangles as pixels. How soon is its to judge. [DISPLAY-CODED]
+
 ### The messages
 
 Every number of a rectangle is its left, top, width and height.
@@ -374,6 +446,11 @@ Every number of a rectangle is its left, top, width and height.
 | 52 | files (+ one handle each) | P | number u64, names list of strings, more u8 |
 | 53 | pick | U | number u64, display u32, what u32 (0 a file, 1 files, 2 a directory, 3 to save), title string, name string, endings list of strings |
 | 54 | looks | P | dark u32, still u32 (each: 0 not known, 1 no, 2 yes) |
+| 55 | shifted | U | display u32, from u32 u32 u32 u32, to x u32, y u32: over a stream alone, as the next |
+| 56 | file (+ what it holds) | P | number u64, name string, bytes u64 |
+| 57 | coded (+ its bytes) | U | display u32, sequence u32, form string, whole u8, x u32, y u32, width u32, height u32, bytes u32: over a stream alone, as the next two |
+| 58 | decodes | P | display u32, forms list of strings |
+| 59 | lacking | P | display u32, sequence u32 |
 | 64 | capabilities | P | device u32, kinds u32 (1 keyboard, 2 pointer, 4 touch, 8 pen, 16 gamepad), display u32 (0: none), axes list of u32, three each: code, least, most |
 | 65 | report | P | device u32, when u64, events list of u64 (each: type, 16 bits, code, 16 bits, value, 32 bits, from the highest) |
 | 66 | effect | U | device u32, lamps u32 (1 Num, 2 Caps, 4 Scroll), strong u32, weak u32 (0 to 65535), milliseconds u32 |
@@ -595,7 +672,7 @@ signals had gathered as one. [EXEC-CONTEXT-CAPS]
 
 **Messages** are written as those of §3.11; the conversation is one of its own, since processors are
 where a machine runs and no device in it, and its numbers are its own. A receiver ends the
-conversation at a message it cannot read.
+conversation at a message it cannot read. A mode of `hello` it does not know is none it can choose, and no fault.
 
 | No. | Message | From | Fields | Answered by |
 |---|---|---|---|---|
@@ -669,7 +746,8 @@ queue the guest took down, writes nothing of the reply. [MACHINE-DEVICE]
 
 9.15 **A block device** (virtio-blk) is a disk of a size in sectors of 512
 bytes, read-only where it is so given. The guest reads, writes, flushes,
-discards and writes zeroes, and reads a name of at most 20 bytes. What reaches
+discards and writes zeroes, and reads a name of at most 20 bytes and the size writes are kept
+apart at, as the blocks of its medium. What reaches
 beyond the end, is not whole sectors or writes a read-only disk is answered as
 an I/O error, and reaches no disk. The device asks its disk as §9.14 does its
 file service, submitted and answered from any context:
@@ -688,7 +766,9 @@ before it was submitted. [MACHINE-DEVICE]
 implementation has the ones it can. `openhal.disk` has them as concepts.
 
 *Its traits* (`DiskTraits`): whether it is only read, whether what is discarded is given
-back to whoever keeps it, whether it can be made larger, and the unit in which it takes room.
+back to whoever keeps it, whether it can be made larger, the unit in which it takes room, and the size a write
+is kept apart at: one that begins at a multiple of it and is as long as some of them leaves what lies beside it as
+it was, also where the power is lost meanwhile. A smaller one may not, for a medium writes the whole piece anew.
 A user decides by these and asks for no name of an implementation. [DISK-TRAITS]
 
 *Its keeping* (`DiskStore`): a disk is **made** at a size, holding zeroes; **opened** as
@@ -948,3 +1028,64 @@ host's door for an environment, design §9.3) or the provider's (for a bus
 endpoint). A grant that was carried out in part is a failure, reported with what
 was not done.
 
+## 13. Video (0.8)
+
+13.1 A codec makes of pictures that follow one another a sequence of bytes that is much shorter, and of such a sequence pictures
+again. Most are a part of a graphics card. The class is `openhal.codec@0.8`; to `encode` and to `decode` are two parts (§3.8).
+What the bytes say is another's specification, its form, by these names: [CODEC-CONNECTION]
+
+| Form | Whose, and what one picture of it is |
+|---|---|
+| `hevc` | ITU-T H.265: an access unit, each NAL unit after a start code (Annex B) |
+| `h264` | ITU-T H.264: the same |
+| `av1` | AOMedia's AV1: a temporal unit, its OBUs with their lengths |
+| `vp9` | VP9: a frame, or a superframe |
+
+What a decoder has to know of a sequence before its first picture stands within each picture that is whole.
+
+13.2 `can` says of a codec, for each form and direction, which kinds of pictures it takes, their greatest size, how many
+of these it manages in a second where that is known, and whether it is hardware: a provider may
+have a program do it where there is none. All of them are told of after the hello; one without a form says that there are no more.
+[CODEC-CAN]
+
+13.3 **A coder** is one sequence, one way. A user `open`s it under a number of its choosing, on a codec or on any, which is
+hardware where there is some. It says the form, the kind of its pictures, their width and height, both even where colours are
+halved, and the pace. What cannot be opened is `closed`, with its reason. [CODEC-CODER]
+
+13.4 A picture lies in shared memory as a display's does (§6.5), and its opacity is not looked at; one that was decoded
+is opaque. One of ten bits has a word of 32 bits for each pixel: blue, green and red from the lowest, each ten, and two that are not
+looked at. Colours are BT.709's. A sequence that is encoded says so of itself, in the narrow range, and one that is decoded is read as it says, and
+as that where it says nothing.
+
+13.5 `code` says where a picture lies, and where its bytes do: of an encoder there is room for so many, of a decoder there are
+so many. `coded` answers it once: the picture is encoded, in so many bytes, or decoded; or it says why it is not. Until then
+both places are the provider's. An encoder that looks at a picture no more before that says so by `read`, and the picture's place is the
+user's again: of a sequence that comes quickly the next is drawn while one is encoded. Where a picture was not encoded the sequence goes on without it; where one was not decoded nothing after it is, until one
+that is whole. [CODEC-PICTURE]
+
+13.6 **Nothing waits for what comes after it.** Pictures are answered in the order they were given, each when it is ready, whether
+another was given or not. So an encoder refers to none that is shown later, and looks at none ahead. A provider takes at least four before it has answered the first.
+How many are under way is for the user to judge. [CODEC-ORDER]
+
+13.7 `pace` says how many pictures come in a second, how many bits they may take together, and how good each has to be, from 1 to 100;
+it holds from the next picture on. With a limit no picture takes much more than its share of it, so that none waits long for the one before, and a
+picture is made worse for that; without one, each is as good as was said. [CODEC-PACE]
+
+13.8 **What was lost.** A receiver that did not get a picture can do nothing with those that refer to it. `lost` names the last that it
+has, and the next picture refers to that one or to earlier ones alone; or it is whole, where the encoder cannot, or no longer has it. 0 names none.
+[CODEC-LOST]
+
+13.9 The bytes of a sequence are untrusted (§3.12): what is no sequence makes the one picture fail, and nothing else. A provider reads them
+in a process that serves one user. [CODEC-UNTRUSTED]
+
+| No. | Message | From | Fields |
+|---|---|---|---|
+| 192 | can | P | device u32, form string, way u32 (0 encodes, 1 decodes), kinds u32 (1 eight bits with colours halved both ways, 2 eight bits whole, 4 ten bits halved, 8 ten bits whole), width u32, height u32, pictures a second u32 (0: not known), hardware u8 |
+| 193 | open | U | coder u32, device u32 (0: any), way u32, form string, kind u32 (one of these), width u32, height u32, pictures a second u32 (in thousandths), bits a second u64 (0: no limit), quality u32 |
+| 194 | code | U | coder u32, number u64 (not 0, each greater than the one before), whole u8, picture: memory u32, offset u64, stride u32, its bytes: memory u32, offset u64, bytes u32 |
+| 195 | coded | P | coder u32, number u64, whole u8, bytes u32, reason string (empty: it is) |
+| 196 | pace | U | coder u32, pictures a second u32, bits a second u64, quality u32 |
+| 197 | lost | U | coder u32, number u64 |
+| 198 | close | U | coder u32 |
+| 199 | closed | P | coder u32, reason string |
+| 200 | read | P | coder u32, number u64 |

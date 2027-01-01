@@ -3,8 +3,10 @@
 import std;
 import boost.ut;
 import openhal.audio;
+import openhal.codec;
 import openhal.conformance;
 import openhal.conformance.audio;
+import openhal.conformance.codec;
 import openhal.conformance.disk;
 import openhal.conformance.display;
 import openhal.disk;
@@ -163,6 +165,102 @@ struct Player : Side<audio::Message> {
     }
 };
 
+// Video of a form of its own: of every square of a picture one colour. It says of each to which it refers, and looks whether that is there.
+struct Filmed : Side<codec::Message> {
+    struct Head { std::uint64_t magic { 0 }, number { 0 }, refers { 0 }; };
+    struct Coding {
+        codec::Open                  open;
+        std::uint64_t                had { 0 };        // the last that was made, or read
+        std::set<std::uint64_t>      kept;
+        bool                         lost { false };   // an encoder's: nobody has any; a decoder's: what came before cannot be read
+    };
+    std::map<std::uint32_t, Coding> coders;
+    std::optional<codec::Message>   late;
+
+    explicit Filmed(std::string what = "") {
+        broken = std::move(what);
+        hello(codec::kInterface, broken == "parts" ? std::vector<std::string>{"something"} : std::vector<std::string>{"encode", "decode"});
+        there(1, Kind::Codec, "0", "nobody's");
+        for (const auto way : {codec::Way::encodes, codec::Way::decodes}) replies.push_back(codec::Can{.device = broken == "device" ? 2u : 1u, .form = "squares", .way = way, .width = 1024, .height = 1024});
+        if (broken != "all") replies.push_back(codec::Can{});
+    }
+    void send(const codec::Message& m) {
+        const auto read = codec::decode(codec::encode(m));
+        expect(read.has_value()) << (read ? "" : read.error());
+        if (read && !over) std::visit([&](const auto& x) { take(x); }, *read);
+    }
+    using Side::take;
+    void take(const codec::Open& o) {
+        if ((!codec::taken(o) && broken != "takes anything") || o.form != "squares") return replies.push_back(codec::Closed{o.coder, broken == "silent" ? "" : "no such coder"});
+        coders[o.coder] = {.open = o};
+    }
+    void take(const codec::Close& c) { coders.erase(c.coder); }
+    void take(const codec::Repace& p) { coders.at(p.coder).open.pace = p.pace; }
+    void take(const codec::Lost& l) {
+        auto& c = coders.at(l.coder);
+        if (broken == "lost") return;
+        std::erase_if(c.kept, [&](std::uint64_t n) { return n > l.number; });
+        c.had = c.kept.empty() ? 0 : *c.kept.rbegin(), c.lost = c.kept.empty();
+    }
+    void take(const codec::Code& p) {
+        const auto at = coders.find(p.coder);
+        if (at == coders.end()) return;
+        auto& c = at->second;
+        const auto picture = memories.at(p.picture.memory), data = memories.at(p.data.memory);
+        if (p.picture.offset + std::uint64_t{p.stride} * c.open.height > picture->size() || p.data.offset + p.bytes > data->size()) {
+            if (broken != "outside") return end("a picture outside of its memory");
+            return replies.push_back(codec::Coded{p.coder, p.number, false, 0, ""});
+        }
+        auto* const pixels = reinterpret_cast<std::uint32_t*>(picture->data() + p.picture.offset);
+        answer(c.open.way == codec::Way::encodes ? made(c, p, pixels, data->data() + p.data.offset) : read(c, p, pixels, data->data() + p.data.offset));
+    }
+    // One that waits for what comes after it breaks the order.
+    void answer(codec::Coded a) {
+        if (broken != "waits") return replies.push_back(std::move(a));
+        if (auto before = std::exchange(late, std::move(a))) replies.push_back(*std::move(before));
+    }
+    static std::uint32_t side(const Coding& c) {
+        const auto share = c.open.pace.bits / 8 * 1000 / c.open.pace.rate;
+        for (std::uint32_t s = 4;; s *= 2)
+            if (share == 0 || sizeof(Head) + std::uint64_t{c.open.width / s} * (c.open.height / s) * 4 <= share) return s;
+    }
+    codec::Coded made(Coding& c, const codec::Code& p, const std::uint32_t* pixels, std::byte* data) {
+        replies.push_back(codec::Read{p.coder, broken == "read" ? p.number - 1 : p.number});
+        const bool whole = (p.whole && broken != "whole") || c.had == 0 || c.lost;
+        const auto s     = broken == "pace" ? 4 : side(c);
+        const auto bytes = sizeof(Head) + std::size_t{c.open.width / s} * (c.open.height / s) * 4;
+        codec::Coded out{p.coder, p.number, whole && broken != "first", static_cast<std::uint32_t>(bytes), ""};
+        if (bytes > p.bytes) {
+            if (broken == "without") c.had = p.number, c.kept.insert(p.number);
+            return out.bytes = 0, out.whole = false, out.reason = broken == "no room" ? "" : "no room for it", out;
+        }
+        const Head head{s, p.number, whole ? 0 : c.had};
+        std::memcpy(data, &head, sizeof head);
+        auto* const squares = reinterpret_cast<std::uint32_t*>(data + sizeof head);
+        for (std::uint32_t y = 0; y < c.open.height / s; ++y)
+            for (std::uint32_t x = 0; x < c.open.width / s; ++x) squares[y * (c.open.width / s) + x] = pixels[(y * s + s / 2) * (p.stride / 4) + x * s + s / 2];
+        if (whole) c.kept.clear();
+        c.had = p.number, c.lost = false, c.kept.insert(p.number);
+        return out;
+    }
+    codec::Coded read(Coding& c, const codec::Code& p, std::uint32_t* pixels, const std::byte* data) {
+        Head head;
+        std::memcpy(&head, data, sizeof head);
+        codec::Coded out{p.coder, p.number, head.refers == 0, 0, ""};
+        const auto cannot = [&](const char* why) { return c.lost = broken != "goes on", out.reason = why, out; };
+        if (head.magic != 4 || p.bytes < sizeof head) return broken == "believes" ? out : cannot("that is no sequence");
+        if (head.refers != 0 && (c.lost || !c.kept.contains(head.refers))) return cannot("what it refers to is not there");
+        if (head.refers == 0) c.kept.clear();
+        c.lost = false, c.kept.insert(head.number);
+        const auto* const squares = reinterpret_cast<const std::uint32_t*>(data + sizeof head);
+        const auto square = [&](std::uint32_t colour) { return broken == "opaque" ? colour & 0xffffffu : broken == "colours" ? colour ^ 0x404040u : colour; };
+        for (std::uint32_t y = 0; y < c.open.height; ++y)
+            for (std::uint32_t x = 0; x < c.open.width; ++x)
+                pixels[y * (p.stride / 4) + x] = square(squares[y / 4 * (c.open.width / 4) + x / 4]);
+        return out;
+    }
+};
+
 // Disks as maps of the sectors that were written.
 struct Disks {
     struct Kept {
@@ -177,7 +275,7 @@ struct Disks {
         std::string           broken;
 
         std::uint64_t size() const { return kept->size; }
-        disk::Traits traits() const { return {.read_only = !writes, .unit = broken == "unit" ? 700u : 512u}; }
+        disk::Traits traits() const { return {.read_only = !writes, .unit = broken == "unit" ? 700u : 512u, .apart = broken == "apart" ? 0u : 4096u}; }
         disk::Result<std::vector<disk::Extent>> extents() const {
             std::vector<disk::Extent> out;
             for (const auto& [at, bytes] : kept->sectors) {
@@ -278,6 +376,15 @@ int main() {
     for (const auto* broken : {"name", "takes anything", "silent", "position", "counted"})
         test("a player breaks it: "s + broken) = [=] { Player p{broken}; expect(!conformance::check_audio(p).ok()); };
 
+    "what makes video keeps the specification"_test = [] {
+        Filmed f;
+        const auto r = conformance::check_codec(f);
+        expect(r.ok()) << all(r);
+        expect(ge(r.held, 28)) << r.held;
+    };
+    for (const auto* broken : {"parts", "device", "all", "takes anything", "silent", "waits", "first", "whole", "no room", "without", "lost", "opaque", "colours", "believes", "goes on", "pace", "read", "outside"})
+        test("what makes video breaks it: "s + broken) = [=] { Filmed f{broken}; expect(!conformance::check_codec(f).ok()); };
+
     "what every provider holds"_test = [] {
         Player p;
         const auto r = conformance::check_provider<audio::Message>(p, audio::kInterface);
@@ -294,6 +401,6 @@ int main() {
         expect(r.ok()) << all(r);
         expect(ge(r.held, 24)) << r.held;
     };
-    for (const auto* broken : {"unit", "extents", "end", "beneath", "any beneath"})
+    for (const auto* broken : {"unit", "apart", "extents", "end", "beneath", "any beneath"})
         test("disks break it: "s + broken) = [=] { Disks d{{broken}}; expect(!conformance::check_disk(d).ok()); };
 }
