@@ -75,7 +75,7 @@ std::expected<std::uint64_t, std::string> content_of(std::span<const std::byte> 
             else if constexpr (std::same_as<M, d::Pointer>) return m.memory ? picture(m.width, m.height) : 0;
             else if constexpr (std::same_as<M, d::Set>) return m.icon ? picture(m.icon_side, m.icon_side) : 0;
             else if constexpr (std::same_as<M, d::Give>) return m.there ? m.bytes : 0;
-            else if constexpr (std::same_as<M, d::File> || std::same_as<M, a::Sound>) return m.bytes;
+            else if constexpr (std::same_as<M, d::File> || std::same_as<M, d::Coded> || std::same_as<M, a::Sound>) return m.bytes;
             else return 0;
         }, *decoded);
     };

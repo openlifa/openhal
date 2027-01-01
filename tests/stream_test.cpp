@@ -31,6 +31,8 @@ int main() {
             {display::encode(display::Set{.display = 1, .icon = 1, .icon_side = 16}), 1024},
             {display::encode(display::Give{.number = 7, .type = "text/plain", .there = true, .bytes = 5000}), 5000},
             {display::encode(display::File{9, "one.txt", 77}), 77},
+            {display::encode(display::Coded{1, 1, "hevc", true, 0, 0, 64, 64, 333}), 333},
+            {display::encode(display::Frame{.display = 1, .number = 3, .width = 40, .height = 30, .changed = {0, 0, 0, 0}}), 0},
             {display::encode(input::Report{1, 2, {3, 4}}), 0},
             {audio::encode(audio::Sound{1, 0xffff'fff0u, 1920}), 1920},
             {audio::encode(audio::Heard{1, 9, 2, 480}), 0},

@@ -408,7 +408,7 @@ commands of a toolkit. What it did not name is given as pixels. The form is the 
 
 6.17 A `coded` comes before the frame it is of, and is a part of it: both are seen at once. What follows one
 another at a place is a sequence, under a number of the user's choosing: what a `coded` of it says may refer to those before it, unless it
-says that it is whole. Its picture has a size of its own, and is made as large as its rectangle. A
+says that it is whole. Its picture is as large as its rectangle, whose sides are even; one of another size begins with a whole one. A
 sequence the provider cannot go on with is `lacking`: the user says the next of it whole, and until then what lay there stays.
 A frame that changes nothing beside says one rectangle without a size. [DISPLAY-CODED]
 
@@ -670,7 +670,7 @@ signals had gathered as one. [EXEC-CONTEXT-CAPS]
 
 **Messages** are written as those of §3.11; the conversation is one of its own, since processors are
 where a machine runs and no device in it, and its numbers are its own. A receiver ends the
-conversation at a message it cannot read.
+conversation at a message it cannot read. A mode of `hello` it does not know is none it can choose, and no fault.
 
 | No. | Message | From | Fields | Answered by |
 |---|---|---|---|---|
@@ -1054,7 +1054,8 @@ as that where it says nothing.
 
 13.5 `code` says where a picture lies, and where its bytes do: of an encoder there is room for so many, of a decoder there are
 so many. `coded` answers it once: the picture is encoded, in so many bytes, or decoded; or it says why it is not. Until then
-both places are the provider's. Where a picture was not encoded the sequence goes on without it; where one was not decoded nothing after it is, until one
+both places are the provider's. An encoder that looks at a picture no more before that says so by `read`, and the picture's place is the
+user's again: of a sequence that comes quickly the next is drawn while one is encoded. Where a picture was not encoded the sequence goes on without it; where one was not decoded nothing after it is, until one
 that is whole. [CODEC-PICTURE]
 
 13.6 **Nothing waits for what comes after it.** Pictures are answered in the order they were given, each when it is ready, whether
@@ -1082,3 +1083,4 @@ in a process that serves one user. [CODEC-UNTRUSTED]
 | 197 | lost | U | coder u32, number u64 |
 | 198 | close | U | coder u32 |
 | 199 | closed | P | coder u32, reason string |
+| 200 | read | P | coder u32, number u64 |

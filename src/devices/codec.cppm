@@ -102,7 +102,14 @@ struct Closed {                                        // a coder that was not o
     static void members(auto& m, auto&& f) { f(m.coder, m.reason); }
 };
 
-using Own = std::variant<Can, Open, Code, Coded, Repace, Lost, Close, Closed>;
+struct Read {                                          // an encoder looks at the picture no more; its answer is still to come
+    static constexpr std::uint32_t kNumber = 200;
+    std::uint32_t coder { 1 };
+    std::uint64_t number { 0 };
+    static void members(auto& m, auto&& f) { f(m.coder, m.number); }
+};
+
+using Own = std::variant<Can, Open, Code, Coded, Repace, Lost, Close, Closed, Read>;
 using Message = wire::Join<provider::Common, Own>;
 
 std::vector<std::byte> encode(const Message& message);

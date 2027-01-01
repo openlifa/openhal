@@ -86,6 +86,13 @@ struct Reader {
         v.clear();
         for (std::size_t i = 0; i < n && good; ++i) get(v.emplace_back());
     }
+    // A list of these says what there is to choose from: one that is not known is none for whoever reads it.
+    template <class E> requires requires { Range<E>::last; } void get(std::vector<E>& v) {
+        const auto n = count();
+        v.clear();
+        for (std::size_t i = 0; i < n && good; ++i)
+            if (const auto one = number(4); one >= static_cast<std::uint32_t>(Range<E>::first) && one <= static_cast<std::uint32_t>(Range<E>::last)) v.push_back(static_cast<E>(one));
+    }
 
 private:
     // Every element takes at least one byte, so a count beyond what is left is not a count.

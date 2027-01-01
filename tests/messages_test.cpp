@@ -46,7 +46,7 @@ const auto kGpu = with_common(std::vector<gpu::Message>{gpu::Takes{.format = 1, 
 const auto kCodec = [] {
     using namespace codec;
     return with_common(std::vector<codec::Message>{Can{1, "hevc", Way::decodes, kind::halved | kind::deep, 8192, 8192, 120, true}, codec::Open{.way = Way::decodes, .form = "av1", .width = 16, .height = 16},
-                                                   Code{1, 2, true, {3, 4}, 5, {6, 7}, 8}, codec::Coded{1, 2, true, 3, "why"}, Repace{1, {120'000, 50'000'000, 80}}, Lost{1, 7}, codec::Close{1}, codec::Closed{1, "why"}});
+                                                   Code{1, 2, true, {3, 4}, 5, {6, 7}, 8}, codec::Coded{1, 2, true, 3, "why"}, Repace{1, {120'000, 50'000'000, 80}}, Lost{1, 7}, codec::Close{1}, codec::Closed{1, "why"}, codec::Read{1, 2}});
 }();
 const std::vector<cpu::Message> kCpu{cpu::Hello{.backend = "kvm", .processors = 8, .memory_bytes = 1ull << 40,
                                                 .modes = {cpu::Mode::x86_64_long, cpu::Mode::x86_32_protected}, .hardware = true, .counter_hz = 2'500'000'000},
@@ -100,7 +100,7 @@ int main() {
         there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 59}, {64, 67}}));
         there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 106}}));
         there_and_back(kGpu, [](const auto& m) { return gpu::encode(m); }, [](std::span<const std::byte> b) { return gpu::decode(b); }, from({{1, 7}, {128, 136}}));
-        there_and_back(kCodec, [](const auto& m) { return codec::encode(m); }, [](std::span<const std::byte> b) { return codec::decode(b); }, from({{1, 7}, {192, 199}}));
+        there_and_back(kCodec, [](const auto& m) { return codec::encode(m); }, [](std::span<const std::byte> b) { return codec::decode(b); }, from({{1, 7}, {192, 200}}));
         there_and_back(kCpu, [](const auto& m) { return cpu::encode(m); }, [](std::span<const std::byte> b) { return cpu::decode(b); }, from({{1, 18}}));
     };
 
@@ -124,6 +124,14 @@ int main() {
         const bool same = input::encode(r) == display::encode(r) && input::decode(input::encode(r)).has_value();
         expect(same);
         expect(!input::decode(display::encode(display::Shut{1}))) << "a class that is not carried";
+    };
+
+    "a mode that is not known is none to choose"_test = [] {
+        const auto read = cpu::decode(cpu::encode(cpu::Hello{.modes = {static_cast<cpu::Mode>(99), cpu::Mode::arm64_el1}, .counter_hz = 7}));
+        const auto* const hello = read ? std::get_if<cpu::Hello>(&*read) : nullptr;
+        const bool same = hello && hello->modes == std::vector{cpu::Mode::arm64_el1} && hello->counter_hz == 7;
+        expect(same);
+        expect(!cpu::decode(cpu::encode(cpu::Create{.start = {.mode = static_cast<cpu::Mode>(99)}}))) << "what is asked for is known";
     };
 
     "reasons too many for a message are left out from the last"_test = [] {
