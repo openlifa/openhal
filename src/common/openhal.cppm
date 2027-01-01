@@ -22,10 +22,11 @@ enum class Kind : std::uint8_t {
     AudioInput,
     Input,
     Terminal,   // 0.5: a console, a virtual terminal (a pseudo-terminal), a remote one (§10)
+    Codec,      // 0.8: what encodes and decodes video (§13)
 };
 
-inline constexpr std::array<Kind, 6> kKinds{Kind::Gpu, Kind::Display, Kind::AudioOutput, Kind::AudioInput, Kind::Input,
-                                            Kind::Terminal};
+inline constexpr std::array<Kind, 7> kKinds{Kind::Gpu, Kind::Display, Kind::AudioOutput, Kind::AudioInput, Kind::Input,
+                                            Kind::Terminal, Kind::Codec};
 
 constexpr std::string_view name_of(Kind k) {
     switch (k) {
@@ -35,6 +36,7 @@ constexpr std::string_view name_of(Kind k) {
     case Kind::AudioInput: return "audio-input";
     case Kind::Input: return "input";
     case Kind::Terminal: return "terminal";
+    case Kind::Codec: return "codec";
     }
     return "unknown";
 }

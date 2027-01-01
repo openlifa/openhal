@@ -2,6 +2,7 @@
 import std;
 import boost.ut;
 import openhal.audio;
+import openhal.codec;
 import openhal.cpu;
 import openhal.display;
 import openhal.gpu;
@@ -32,15 +33,21 @@ const auto kDisplay = [] {
                                                      Layout{"us", true, {1}}, Open{.title = "a"}, Shut{1}, Asked{1}, State{1, 3}, Set{1, "b"}, Areas{1, {0, 1, 2, 3, 4}}, Menu{1, 2, 3},
                                                      Hold{1, true, false}, Typing{.display = 1, .wanted = true, .purpose = Purpose::lines}, Text{1, false, "ni", 0, 2},
                                                      Offer{.number = 4, .types = {"text/plain"}}, Ask{4, "text/plain"}, Give{4, "text/plain", true, 9}, Files{4, {"a", "b"}, true},
-                                                     Pick{.number = 5, .what = What::save, .endings = {"txt"}}, Looks{Known::yes, Known::no}});
+                                                     Pick{.number = 5, .what = What::save, .endings = {"txt"}}, Looks{Known::yes, Known::no}, Shifted{1, 2, 3, 4, 5, 6, 7}, File{4, "a", 9},
+                                                     Coded{1, 2, "hevc", true, 3, 4, 5, 6, 7}, Decodes{1, {"hevc", "mrender@1"}}, Lacking{1, 2}});
 }();
 const auto kAudio = [] {
     using namespace audio;
     return with_common(std::vector<Message>{Endpoint{1, true, 48000, 2}, Open{.format = {.sample = Sample::float32}, .memory = 1}, Start{1}, Stop{1}, Volume{1, 65536, true}, Close{1},
-                                            Tell{1, 2}, Reached{1, 2}, Closed{1, "why"}});
+                                            Tell{1, 2}, Reached{1, 2}, Closed{1, "why"}, Sound{1, 2, 3}, Heard{1, 2, 3, 4}});
 }();
 const auto kGpu = with_common(std::vector<gpu::Message>{gpu::Takes{.format = 1, .registry = 4, .extensions = {3, 70, 385}}, gpu::Commands{{std::byte{1}, std::byte{2}}}, gpu::Tell{1, 2}, gpu::Reached{1, 2},
                                                         gpu::Lend{77, 5}, gpu::Lent{5, 1u << 20}, gpu::Kept{5, "why"}, gpu::Fence{3, 7}, gpu::Signalled{3, 7}});
+const auto kCodec = [] {
+    using namespace codec;
+    return with_common(std::vector<codec::Message>{Can{1, "hevc", Way::decodes, kind::halved | kind::deep, 8192, 8192, 120, true}, codec::Open{.way = Way::decodes, .form = "av1", .width = 16, .height = 16},
+                                                   Code{1, 2, true, {3, 4}, 5, {6, 7}, 8}, codec::Coded{1, 2, true, 3, "why"}, Repace{1, {120'000, 50'000'000, 80}}, Lost{1, 7}, codec::Close{1}, codec::Closed{1, "why"}});
+}();
 const std::vector<cpu::Message> kCpu{cpu::Hello{.backend = "kvm", .processors = 8, .memory_bytes = 1ull << 40,
                                                 .modes = {cpu::Mode::x86_64_long, cpu::Mode::x86_32_protected}, .hardware = true, .counter_hz = 2'500'000'000},
                                      cpu::Create{.processors = 3, .memory_bytes = 1 << 20, .start = {.instruction = 7, .stack = 8, .argument1 = 9, .descriptor_limit = 31}},
@@ -90,9 +97,10 @@ std::vector<std::uint32_t> from(std::initializer_list<std::pair<std::uint32_t, s
 
 int main() {
     "the messages of each conversation are written and read"_test = [] {
-        there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 54}, {64, 67}}));
-        there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 104}}));
+        there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 59}, {64, 67}}));
+        there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 106}}));
         there_and_back(kGpu, [](const auto& m) { return gpu::encode(m); }, [](std::span<const std::byte> b) { return gpu::decode(b); }, from({{1, 7}, {128, 136}}));
+        there_and_back(kCodec, [](const auto& m) { return codec::encode(m); }, [](std::span<const std::byte> b) { return codec::decode(b); }, from({{1, 7}, {192, 199}}));
         there_and_back(kCpu, [](const auto& m) { return cpu::encode(m); }, [](std::span<const std::byte> b) { return cpu::decode(b); }, from({{1, 18}}));
     };
 
@@ -100,6 +108,15 @@ int main() {
         const auto of = [](const display::Message& m) { return wire::handles_of(m); };
         expect(eq(of(provider::Memory{1, 1}), 1uz) && eq(of(display::Give{1, "t", false, 0}), 0uz) && eq(of(display::Give{1, "t", true, 0}), 1uz)
                && eq(of(display::Files{1, {"a", "b"}, false}), 2uz) && eq(of(provider::Hello{}), 0uz));
+    };
+
+    "a coder is of pictures there can be"_test = [] {
+        const codec::Open well{.form = "hevc", .width = 1920, .height = 1080};
+        const auto but = [&](auto&& change) { auto o = well; change(o); return !codec::taken(o); };
+        expect(codec::taken(well));
+        expect(but([](auto& o) { o.width = 1921; }) && but([](auto& o) { o.height = 8; }) && but([](auto& o) { o.width = 1u << 20; }) && but([](auto& o) { o.kind = 3; }) && but([](auto& o) { o.kind = 16; })
+               && but([](auto& o) { o.kind = 0; }) && but([](auto& o) { o.pace.rate = 0; }) && but([](auto& o) { o.pace.quality = 101; }));
+        expect(!but([](auto& o) { o.width = 1921; o.kind = codec::kind::full; })) << "whose colours are whole";
     };
 
     "what is said of input is the same on a connection of its own"_test = [] {

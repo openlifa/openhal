@@ -67,7 +67,7 @@ holds no implementation and depends on nothing but the standard library.
 ### Which there are
 
 3.1 A source lists the devices of one kind: `gpu`, `display`, `audio-output`,
-`audio-input`, `input`, `terminal` (0.5).
+`audio-input`, `input`, `terminal` (0.5), `codec` (0.8).
 
 3.2 It answers with the devices (possibly none), or with *could not read* and
 its reason. A failure to read is never an empty list.
@@ -115,6 +115,7 @@ provider that states it, and for the check:
 | input (§6.10) | `input`, `gamepad`, `layout` |
 | audio (§5) | `play`, `record` |
 | gpu (§11) | `render`, `compute` |
+| codec (§13) | `encode`, `decode` |
 
 A part is there whole or not at all. A message of one that is not stated is answered by nothing,
 unless its class has an answer that says no. [PROVIDER-PARTS]
@@ -132,14 +133,14 @@ little-endian, in the order given; a string or a list is a 32-bit count and then
 enumeration is 32 bits, a truth 8. A message is at most 4096 bytes, with at most 8 handles. Numbers
 from 1 to 31 are of every class; each class has 32 of its own, so that one connection may carry
 several and a number is never two messages: display from 32, input from 64, audio from 96, gpu
-from 128, terminal from 160. *P* is from the provider, *U* from the user.
+from 128, terminal from 160, codec from 192. *P* is from the provider, *U* from the user.
 
 | No. | Message | From | Fields |
 |---|---|---|---|
 | 1 | hello | P, first and unasked | protocol u32 (1), interfaces list of strings, parts list of strings, memory unit u64 |
 | 2 | refused | P, in the place of hello | reasons list of strings |
 | 3 | ended | P | reason string: nothing more is done |
-| 4 | there | P | number u32 (not 0), kind u32 (0 gpu, 1 display, 2 audio-output, 3 audio-input, 4 input, 5 terminal), id string, name string, vendor string, traits list of (name string, value string) |
+| 4 | there | P | number u32 (not 0), kind u32 (0 gpu, 1 display, 2 audio-output, 3 audio-input, 4 input, 5 terminal, 6 codec), id string, name string, vendor string, traits list of (name string, value string) |
 | 5 | gone | P | number u32, reason string |
 | 6 | memory (+ file) | U | memory u32 (not 0), bytes u64 |
 | 7 | forget | U | memory u32 |
@@ -400,6 +401,20 @@ there stays, where nothing lies upon it. [DISPLAY-SHIFTED]
 6.15 `file` gives a file in the place of `files`: the last part of its name, and what it holds, which follows it. Directories are not
 given. One without a name says that there are no more. [DISPLAY-FILE]
 
+6.16 **Parts of a picture in another form.** A rectangle of a picture that changes as a whole again and again --- a film, a game,
+what is drawn in three dimensions --- goes as `coded`: what lies there now, in a form that has a name. `decodes` says which forms the provider
+reads: those of §13.1, and others by the name and the version their own specification gives them (`<who>.<form>@<version>`), as the drawing
+commands of a toolkit. What it did not name is given as pixels. The form is the user's choice for every frame anew. [DISPLAY-CODED]
+
+6.17 A `coded` comes before the frame it is of, and is a part of it: both are seen at once. What follows one
+another at a place is a sequence, under a number of the user's choosing: what a `coded` of it says may refer to those before it, unless it
+says that it is whole. Its picture has a size of its own, and is made as large as its rectangle. A
+sequence the provider cannot go on with is `lacking`: the user says the next of it whole, and until then what lay there stays.
+A frame that changes nothing beside says one rectangle without a size. [DISPLAY-CODED]
+
+6.18 A picture that lost something on its way in such a form is made exact by the user once it rests, with a
+frame that has those rectangles as pixels. How soon is its to judge. [DISPLAY-CODED]
+
 ### The messages
 
 Every number of a rectangle is its left, top, width and height.
@@ -431,6 +446,9 @@ Every number of a rectangle is its left, top, width and height.
 | 54 | looks | P | dark u32, still u32 (each: 0 not known, 1 no, 2 yes) |
 | 55 | shifted | U | display u32, from u32 u32 u32 u32, to x u32, y u32: over a stream alone, as the next |
 | 56 | file (+ what it holds) | P | number u64, name string, bytes u64 |
+| 57 | coded (+ its bytes) | U | display u32, sequence u32, form string, whole u8, x u32, y u32, width u32, height u32, bytes u32: over a stream alone, as the next two |
+| 58 | decodes | P | display u32, forms list of strings |
+| 59 | lacking | P | display u32, sequence u32 |
 | 64 | capabilities | P | device u32, kinds u32 (1 keyboard, 2 pointer, 4 touch, 8 pen, 16 gamepad), display u32 (0: none), axes list of u32, three each: code, least, most |
 | 65 | report | P | device u32, when u64, events list of u64 (each: type, 16 bits, code, 16 bits, value, 32 bits, from the highest) |
 | 66 | effect | U | device u32, lamps u32 (1 Num, 2 Caps, 4 Scroll), strong u32, weak u32 (0 to 65535), milliseconds u32 |
@@ -1005,3 +1023,61 @@ host's door for an environment, design §9.3) or the provider's (for a bus
 endpoint). A grant that was carried out in part is a failure, reported with what
 was not done.
 
+## 13. Video (0.8)
+
+13.1 A codec makes of pictures that follow one another a sequence of bytes that is much shorter, and of such a sequence pictures
+again. Most are a part of a graphics card. The class is `openhal.codec@0.8`; to `encode` and to `decode` are two parts (§3.8).
+What the bytes say is another's specification, its form, by these names: [CODEC-CONNECTION]
+
+| Form | Whose, and what one picture of it is |
+|---|---|
+| `hevc` | ITU-T H.265: an access unit, each NAL unit after a start code (Annex B) |
+| `h264` | ITU-T H.264: the same |
+| `av1` | AOMedia's AV1: a temporal unit, its OBUs with their lengths |
+| `vp9` | VP9: a frame, or a superframe |
+
+What a decoder has to know of a sequence before its first picture stands within each picture that is whole.
+
+13.2 `can` says of a codec, for each form and direction, which kinds of pictures it takes, their greatest size, how many
+of these it manages in a second where that is known, and whether it is hardware: a provider may
+have a program do it where there is none. A codec is told of whole before anything is asked of it. [CODEC-CAN]
+
+13.3 **A coder** is one sequence, one way. A user `open`s it under a number of its choosing, on a codec or on any, which is
+hardware where there is some. It says the form, the kind of its pictures, their width and height, both even where colours are
+halved, and the pace. What cannot be opened is `closed`, with its reason. [CODEC-CODER]
+
+13.4 A picture lies in shared memory as a display's does (§6.5), and its opacity is not looked at; one that was decoded
+is opaque. One of ten bits has a word of 32 bits for each pixel: blue, green and red from the lowest, each ten, and two that are not
+looked at. Colours are BT.709's. A sequence that is encoded says so of itself, in the narrow range, and one that is decoded is read as it says, and
+as that where it says nothing.
+
+13.5 `code` says where a picture lies, and where its bytes do: of an encoder there is room for so many, of a decoder there are
+so many. `coded` answers it once: the picture is encoded, in so many bytes, or decoded; or it says why it is not. Until then
+both places are the provider's. Where a picture was not encoded the sequence goes on without it; where one was not decoded nothing after it is, until one
+that is whole. [CODEC-PICTURE]
+
+13.6 **Nothing waits for what comes after it.** Pictures are answered in the order they were given, each when it is ready, whether
+another was given or not. So an encoder refers to none that is shown later, and looks at none ahead. A provider takes at least four before it has answered the first.
+How many are under way is for the user to judge. [CODEC-ORDER]
+
+13.7 `pace` says how many pictures come in a second, how many bits they may take together, and how good each has to be, from 1 to 100;
+it holds from the next picture on. With a limit no picture takes much more than its share of it, so that none waits long for the one before, and a
+picture is made worse for that; without one, each is as good as was said. [CODEC-PACE]
+
+13.8 **What was lost.** A receiver that did not get a picture can do nothing with those that refer to it. `lost` names the last that it
+has, and the next picture refers to that one or to earlier ones alone; or it is whole, where the encoder cannot, or no longer has it. 0 names none.
+[CODEC-LOST]
+
+13.9 The bytes of a sequence are untrusted (§3.12): what is no sequence makes the one picture fail, and nothing else. A provider reads them
+in a process that serves one user. [CODEC-UNTRUSTED]
+
+| No. | Message | From | Fields |
+|---|---|---|---|
+| 192 | can | P | device u32, form string, way u32 (0 encodes, 1 decodes), kinds u32 (1 eight bits with colours halved both ways, 2 eight bits whole, 4 ten bits halved, 8 ten bits whole), width u32, height u32, pictures a second u32 (0: not known), hardware u8 |
+| 193 | open | U | coder u32, device u32 (0: any), way u32, form string, kind u32 (one of these), width u32, height u32, pictures a second u32 (in thousandths), bits a second u64 (0: no limit), quality u32 |
+| 194 | code | U | coder u32, number u64 (not 0, each greater than the one before), whole u8, picture: memory u32, offset u64, stride u32, its bytes: memory u32, offset u64, bytes u32 |
+| 195 | coded | P | coder u32, number u64, whole u8, bytes u32, reason string (empty: it is) |
+| 196 | pace | U | coder u32, pictures a second u32, bits a second u64, quality u32 |
+| 197 | lost | U | coder u32, number u64 |
+| 198 | close | U | coder u32 |
+| 199 | closed | P | coder u32, reason string |
