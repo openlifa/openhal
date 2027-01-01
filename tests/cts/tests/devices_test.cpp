@@ -66,7 +66,7 @@ struct Pretended : Side<display::Message> {
     explicit Pretended(bool asked_for, std::string what = "") : hosted(asked_for) {
         broken = std::move(what);
         std::vector<std::string> parts{std::string(display::part::display), std::string(input::part::input)};
-        if (hosted) parts.emplace_back(display::part::hosted);
+        if (hosted) parts.append_range(std::array{std::string(display::part::hosted), std::string(display::part::subject)});
         hello(display::kInterface, parts);
         there(100, Kind::Input, "0", "keys and pointer");
         replies.push_back(input::Capabilities{.device = 100, .kinds = input::kind::keyboard | input::kind::pointer,
@@ -127,6 +127,24 @@ struct Pretended : Side<display::Message> {
     }
     bool resizes(std::uint32_t id, std::uint32_t w, std::uint32_t h) { come(id, w, h); return true; }
     bool closes(std::uint32_t id) { if (broken != "asked") replies.push_back(display::Asked{id}); return true; }
+
+    // The system's reader: whom somebody listens to, and what the user said of its displays.
+    std::map<std::uint32_t, std::string> spoken;
+    bool                                 listens { false }, connected { false };
+    std::string protocol() const { return "pretended.tree@1"; }
+    bool reading() const { return connected; }
+    bool reads(bool on) { listens = on; bring(); return true; }
+    void take(const display::Speaks& s) {
+        if (s.protocol.empty()) spoken.erase(s.display);
+        else spoken[s.display] = s.protocol;
+        bring();
+    }
+    void bring() {
+        const bool known = std::ranges::contains(spoken | std::views::values, protocol());
+        const bool should = broken == "nobody" ? false : listens && (known || broken == "eager" || (broken == "any protocol" && !spoken.empty()));
+        if (should && !connected) replies.push_back(display::Reader{broken == "another protocol" ? "another.tree@1" : protocol(), display::May::external});
+        connected = should || (connected && ((broken == "stays" && !listens) || (broken == "outlives" && !known)));
+    }
 };
 
 // A player with no loudspeaker, that hears whatever is asked about at once.
@@ -366,6 +384,15 @@ int main() {
             test(which + "it breaks it: " + broken) = [=] { Pretended p{hosted, broken}; expect(!conformance::check_display(p).ok()); };
         }
     }
+
+    "what a picture means keeps the specification"_test = [] {
+        Pretended p{true};
+        const auto r = conformance::check_subject(p);
+        expect(r.ok()) << all(r);
+        expect(ge(r.held, 12)) << r.held;
+    };
+    for (const auto* broken : {"nobody", "eager", "any protocol", "another protocol", "stays", "outlives"})
+        test("what a picture means breaks it: "s + broken) = [=] { Pretended p{true, broken}; expect(!conformance::check_subject(p).ok()); };
 
     "a player keeps the specification"_test = [] {
         Player p;

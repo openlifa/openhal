@@ -17,7 +17,7 @@ inline constexpr std::string_view kInterface = "openhal.display@0.7";
 // The parts of a provider that are this class's (§6.3).
 namespace part {
 inline constexpr std::string_view display = "display", hosted = "hosted", pointers = "pointers", text = "text", exchange = "exchange", drop = "drop",
-                                  pick = "pick";
+                                  pick = "pick", subject = "subject";
 }
 
 // Where a display comes from (§6.1).
@@ -221,6 +221,7 @@ struct Files {                                         // provider → user, + a
     std::size_t handles() const { return names.size(); }
     static void members(auto& m, auto&& f) { f(m.number, m.names, m.more); }
 };
+inline constexpr std::uint64_t kPicked = 1ull << 63;    // the first number of a `Pick`; an offer's is below
 enum class What : std::uint8_t { file, files, directory, save };
 struct Pick {
     static constexpr std::uint32_t kNumber = 53;
@@ -272,8 +273,26 @@ struct Lacking {                                       // provider → user: the
     static void members(auto& m, auto&& f) { f(m.display, m.sequence); }
 };
 
+// What a picture means, for who has the system read it to them (§6.19 to §6.22).
+struct Speaks {                                        // user → provider
+    static constexpr std::uint32_t kNumber = 60;
+    std::uint32_t display { 0 };
+    std::string   protocol;                            // "openmui.tree@0.1"; empty: none any more
+    std::string   node;                                // whose picture the display is; empty: of the whole
+    static void members(auto& m, auto&& f) { f(m.display, m.protocol, m.node); }
+};
+// The most who reads may have done: openas's effects.
+enum class May : std::uint8_t { read, reversible, irreversible, external };
+struct Reader {                                        // provider → user; + the user's end of the connection
+    static constexpr std::uint32_t kNumber = 61;
+    std::string protocol;
+    May         most { May::read };
+    std::size_t handles() const { return 1; }
+    static void members(auto& m, auto&& f) { f(m.protocol, m.most); }
+};
+
 using Own = std::variant<Display, Take, Leave, Frame, Shown, Pointer, Point, Open, Shut, Asked, State, Set, Areas, Menu, Hold, Typing, Text, Offer, Ask,
-                         Give, Files, Pick, Looks, Shifted, File, Coded, Decodes, Lacking>;
+                         Give, Files, Pick, Looks, Shifted, File, Coded, Decodes, Lacking, Speaks, Reader>;
 using Message = wire::Join<provider::Common, Own, input::Own>;
 
 std::vector<std::byte> encode(const Message& message);
@@ -295,6 +314,7 @@ template <> struct openhal::wire::Range<openhal::display::Purpose> : openhal::di
 template <> struct openhal::wire::Range<openhal::display::Place> : openhal::display::From0<openhal::display::Place, openhal::display::Place::over> {};
 template <> struct openhal::wire::Range<openhal::display::What> : openhal::display::From0<openhal::display::What, openhal::display::What::save> {};
 template <> struct openhal::wire::Range<openhal::display::Known> : openhal::display::From0<openhal::display::Known, openhal::display::Known::yes> {};
+template <> struct openhal::wire::Range<openhal::display::May> : openhal::display::From0<openhal::display::May, openhal::display::May::external> {};
 
 namespace openhal::display {
 

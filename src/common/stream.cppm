@@ -69,7 +69,7 @@ std::expected<std::uint64_t, std::string> content_of(std::span<const std::byte> 
     const auto of = [&](const auto& decoded) -> std::expected<std::uint64_t, std::string> {
         if (!decoded) return std::unexpected(decoded.error());
         return std::visit([&]<class M>(const M& m) -> std::expected<std::uint64_t, std::string> {
-            if constexpr (std::same_as<M, p::Memory> || std::same_as<M, p::Forget> || std::same_as<M, d::Files> || std::same_as<M, a::Tell> || std::same_as<M, a::Reached>)
+            if constexpr (std::same_as<M, p::Memory> || std::same_as<M, p::Forget> || std::same_as<M, d::Files> || std::same_as<M, d::Reader> || std::same_as<M, a::Tell> || std::same_as<M, a::Reached>)
                 return std::unexpected(std::format("a stream does not carry this message {}", number));
             else if constexpr (std::same_as<M, d::Frame>) return picture(m.width, m.height, m.changed);
             else if constexpr (std::same_as<M, d::Pointer>) return m.memory ? picture(m.width, m.height) : 0;

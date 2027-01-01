@@ -33,8 +33,9 @@ const auto kDisplay = [] {
                                                      Layout{"us", true, {1}}, Open{.title = "a"}, Shut{1}, Asked{1}, State{1, 3}, Set{1, "b"}, Areas{1, {0, 1, 2, 3, 4}}, Menu{1, 2, 3},
                                                      Hold{1, true, false}, Typing{.display = 1, .wanted = true, .purpose = Purpose::lines}, Text{1, false, "ni", 0, 2},
                                                      Offer{.number = 4, .types = {"text/plain"}}, Ask{4, "text/plain"}, Give{4, "text/plain", true, 9}, Files{4, {"a", "b"}, true},
-                                                     Pick{.number = 5, .what = What::save, .endings = {"txt"}}, Looks{Known::yes, Known::no}, Shifted{1, 2, 3, 4, 5, 6, 7}, File{4, "a", 9},
-                                                     Coded{1, 2, "hevc", true, 3, 4, 5, 6, 7}, Decodes{1, {"hevc", "mrender@1"}}, Lacking{1, 2}});
+                                                     Pick{.number = kPicked + 5, .what = What::save, .endings = {"txt"}}, Looks{Known::yes, Known::no}, Shifted{1, 2, 3, 4, 5, 6, 7}, File{4, "a", 9},
+                                                     Coded{1, 2, "hevc", true, 3, 4, 5, 6, 7}, Decodes{1, {"hevc", "mrender@1"}}, Lacking{1, 2},
+                                                     Speaks{1, "openmui.tree@0.1", "main"}, Reader{"openmui.tree@0.1", May::reversible}});
 }();
 const auto kAudio = [] {
     using namespace audio;
@@ -97,7 +98,7 @@ std::vector<std::uint32_t> from(std::initializer_list<std::pair<std::uint32_t, s
 
 int main() {
     "the messages of each conversation are written and read"_test = [] {
-        there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 59}, {64, 67}}));
+        there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 61}, {64, 67}}));
         there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 106}}));
         there_and_back(kGpu, [](const auto& m) { return gpu::encode(m); }, [](std::span<const std::byte> b) { return gpu::decode(b); }, from({{1, 7}, {128, 136}}));
         there_and_back(kCodec, [](const auto& m) { return codec::encode(m); }, [](std::span<const std::byte> b) { return codec::decode(b); }, from({{1, 7}, {192, 200}}));
@@ -107,7 +108,7 @@ int main() {
     "a message says how many handles travel beside it"_test = [] {
         const auto of = [](const display::Message& m) { return wire::handles_of(m); };
         expect(eq(of(provider::Memory{1, 1}), 1uz) && eq(of(display::Give{1, "t", false, 0}), 0uz) && eq(of(display::Give{1, "t", true, 0}), 1uz)
-               && eq(of(display::Files{1, {"a", "b"}, false}), 2uz) && eq(of(provider::Hello{}), 0uz));
+               && eq(of(display::Files{1, {"a", "b"}, false}), 2uz) && eq(of(display::Reader{}), 1uz) && eq(of(provider::Hello{}), 0uz));
     };
 
     "a coder is of pictures there can be"_test = [] {
