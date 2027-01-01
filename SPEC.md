@@ -113,7 +113,7 @@ provider that states it, and for the check:
 
 | Class | Parts |
 |---|---|
-| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick` |
+| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject` |
 | input (§6.10) | `input`, `gamepad`, `layout` |
 | audio (§5) | `play`, `record` |
 | gpu (§11) | `render`, `compute` |
@@ -156,7 +156,7 @@ user whose provider is gone starts another and begins anew. [PROVIDER-UNTRUSTED]
 
 3.13 Where the two sides share no memory and pass no handles --- over a network, or through a
 machine's channel --- the same messages go over a stream of bytes, each preceded by its length in
-32 bits. `memory`, `forget`, `files`, `tell` and `reached` are not said there. What a message would have in memory
+32 bits. `memory`, `forget`, `files`, `reader`, `tell` and `reached` are not said there. What a message would have in memory
 or in a file follows it, preceded by the length of what follows in 32 bits: the rows of a picture
 without gaps, of a `frame` those of each changed rectangle in turn; or what is given. Where that is
 shorter than what it stands for it is one block of LZ4; it is never longer. At most 2^28 bytes belong
@@ -299,6 +299,7 @@ displays carries input as well (6.10). [DISPLAY-CONNECTION]
 | `hosted` | displays are asked for (6.7) |
 | `pointers` | a pointer is one of the system's, by its name (6.6) |
 | `text`, `exchange`, `drop`, `pick` | the system beneath gives these for a hosted display (6.8) |
+| `subject` | the system reads a hosted display's meaning to a person, or has it from nobody (6.19) |
 
 ### Drawing
 
@@ -355,7 +356,9 @@ carries them, and states no rule: which program is told, and when, is the user's
   file's, only to be read. Nothing says where they lie.
 - `pick` has the system's chooser ask a person for files to open, a directory, or a name to
   save under, for a display; the answer is `files`, its handles as was asked for, empty where the
-  person chose none.
+  person chose none. The handle of a name to save under is upon the file of that name: one that was there keeps what it
+  holds until the user writes, and a user that has written sets its length. `files` answers an `ask` as well, so a user's number
+  for a `pick` is from 2^63 on and an offer's is below (0.8.1); a `pick` with a smaller one is answered as before.
 - `looks` says whether the person has the system light or dark, and wants less motion, where it is
   known. [DISPLAY-EXCHANGE]
 
@@ -417,6 +420,29 @@ A frame that changes nothing beside says one rectangle without a size. [DISPLAY-
 6.18 A picture that lost something on its way in such a form is made exact by the user once it rests, with a
 frame that has those rectangles as pixels. How soon is its to judge. [DISPLAY-CODED]
 
+### What a picture means (0.8.1)
+
+6.19 Who cannot see a picture has the system read to them what it means, and the system asks that of whoever has the
+window: the provider. Beside its pictures a user has a **subject** --- what is there, what each thing means, and what can be
+done with it --- in a protocol of another specification's, named as the forms of 6.16 are, such as `openmui.tree@0.1`. `speaks` says for a
+hosted display by which protocol, and of which node of the subject it is the picture. It is said again where that is another, and
+without a protocol where there is none any more. It promises nothing to do: a user that is read by nobody does nothing further for this
+part. [DISPLAY-SUBJECT]
+
+6.20 `reader` gives the user one end of a new connection of openkal's that carries messages, for all its displays that have this protocol.
+The provider says it once the system tells it that somebody reads, and to nobody that said nothing (6.19) or speaks a protocol it does not know. With
+it goes the most the reader may do, by openas's effects: 0 read, 1 what can be taken back, 2 what cannot, 3 what reaches beyond the
+user. What passes there is the protocol's. The provider ends the connection when nobody reads any more, or when no display has the protocol;
+who reads after that has another. [DISPLAY-SUBJECT]
+
+6.21 The provider says what it is told in the system's own words, places by where the display lies, and brings back what the system's reader asks
+to have done. For what the system has no word it takes one that says less, and never one that says something else. What a person keeps secret the user does
+not say (`typing` with the purpose 1 names such a place). What was said is kept no longer than the connection. What comes upon it is as untrusted as the
+conversation (§3.12): how many nodes there are, how deep they lie and how long a text is have a bound, and what is beyond it ends the
+connection alone. [DISPLAY-SUBJECT]
+
+6.22 A provider over a stream (§3.13) passes no handles, and does not state the part `subject`; its user says no `speaks`. [DISPLAY-SUBJECT]
+
 ### The messages
 
 Every number of a rectangle is its left, top, width and height.
@@ -444,13 +470,15 @@ Every number of a rectangle is its left, top, width and height.
 | 50 | ask | P, U | number u64, type string |
 | 51 | give (+ file, where there is one) | P, U | number u64, type string, there u8, bytes u64 |
 | 52 | files (+ one handle each) | P | number u64, names list of strings, more u8 |
-| 53 | pick | U | number u64, display u32, what u32 (0 a file, 1 files, 2 a directory, 3 to save), title string, name string, endings list of strings |
+| 53 | pick | U | number u64 (from 2^63 on), display u32, what u32 (0 a file, 1 files, 2 a directory, 3 to save), title string, name string, endings list of strings |
 | 54 | looks | P | dark u32, still u32 (each: 0 not known, 1 no, 2 yes) |
 | 55 | shifted | U | display u32, from u32 u32 u32 u32, to x u32, y u32: over a stream alone, as the next |
 | 56 | file (+ what it holds) | P | number u64, name string, bytes u64 |
 | 57 | coded (+ its bytes) | U | display u32, sequence u32, form string, whole u8, x u32, y u32, width u32, height u32, bytes u32: over a stream alone, as the next two |
 | 58 | decodes | P | display u32, forms list of strings |
 | 59 | lacking | P | display u32, sequence u32 |
+| 60 | speaks | U | display u32, protocol string (empty: none any more), node string (empty: the whole of it) |
+| 61 | reader (+ a connection) | P | protocol string, most u32 (6.20) |
 | 64 | capabilities | P | device u32, kinds u32 (1 keyboard, 2 pointer, 4 touch, 8 pen, 16 gamepad), display u32 (0: none), axes list of u32, three each: code, least, most |
 | 65 | report | P | device u32, when u64, events list of u64 (each: type, 16 bits, code, 16 bits, value, 32 bits, from the highest) |
 | 66 | effect | U | device u32, lamps u32 (1 Num, 2 Caps, 4 Scroll), strong u32, weak u32 (0 to 65535), milliseconds u32 |

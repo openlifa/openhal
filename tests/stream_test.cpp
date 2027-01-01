@@ -65,7 +65,7 @@ int main() {
     };
 
     "what a stream does not carry, or is not what it says, ends it"_test = [] {
-        for (const auto& message : {display::encode(provider::Memory{1, 4096}), display::encode(provider::Forget{1}), display::encode(display::Files{}), audio::encode(audio::Tell{1, 2}),
+        for (const auto& message : {display::encode(provider::Memory{1, 4096}), display::encode(provider::Forget{1}), display::encode(display::Files{}), display::encode(display::Reader{}), audio::encode(audio::Tell{1, 2}),
                                     audio::encode(audio::Reached{1, 2}), display::encode(display::Frame{.width = 20000, .height = 1}),
                                     display::encode(display::Frame{.width = 8, .height = 8, .changed = {4, 4, 5, 1}}), display::encode(display::File{1, "much", 1ull << 40})}) {
             expect(!stream::content_of(message));

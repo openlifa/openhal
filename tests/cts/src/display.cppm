@@ -28,6 +28,14 @@ concept DisplayHarness = ProviderHarness<H, display::Message> && requires(H& h, 
     { h.closes(id) } -> std::same_as<bool>;
 };
 
+// A person who has the system read the screen to them. A harness that has nobody of this kind leaves it out.
+template <class H>
+concept Read = requires(H& h, bool on) {
+    { h.protocol() } -> std::same_as<std::string>;    // one that the provider knows
+    { h.reads(on) } -> std::same_as<bool>;            // they begin to, or end it: false where that cannot be had
+    { h.reading() } -> std::same_as<bool>;            // whether the connection that came last is there still
+};
+
 template <DisplayHarness H>
 Report check_display(H& h) {
     using namespace display;
@@ -191,6 +199,47 @@ Report check_display(H& h) {
     h.send(Frame{id, 41, 1, one.bytes.size() - 16, one.stride, one.width, one.height, {}});
     ends<Message>(h, r, "3.12 what reaches outside of the memory ends the conversation, with its reason");
     hold(told.whole() && told_first, "3.7 a device is told of, with its id and its name, before what it does");
+    return r;
+}
+
+// What a picture means (§6.19 to §6.22), in a conversation of its own. Whatever the system's reader then hears is for the
+// provider's own tests: this knows neither the protocol nor the system's words.
+template <DisplayHarness H>
+Report check_subject(H& h) {
+    using namespace display;
+    Report r;
+    const auto hello = meets<Message>(h, r, kInterface);
+    if (!hello || !std::ranges::contains(hello->parts, part::subject)) return r;
+    r.hold(!std::ranges::contains(hello->parts, provider::kFar), "6.22 [DISPLAY-SUBJECT] over a stream there is none");
+    if (!r.hold(std::ranges::contains(hello->parts, part::hosted), "6.19 [DISPLAY-SUBJECT] the displays that have a meaning are those the system lends")) return r;
+    if constexpr (Read<H>) {
+        const auto next = [&]<class M>(std::type_identity<M>) -> std::optional<M> {
+            for (auto m = h.receive(); m && !std::holds_alternative<provider::Ended>(*m); m = h.receive())
+                if (const auto* f = std::get_if<M>(&*m)) return *f;
+            return std::nullopt;
+        };
+        constexpr auto reader = std::type_identity<Reader>{};
+        const auto id = kAskedFor + 1;
+        h.send(Open{.display = id, .title = "openhal", .width = 320, .height = 200});
+        if (!r.hold(next(std::type_identity<Display>{}).has_value(), "6.7 a display that is asked for comes")) return r;
+        if (!h.reads(true)) {
+            r.hold(true, "6.20 [DISPLAY-SUBJECT] not examined: nobody can be had to read");
+            return r;
+        }
+        r.hold(!next(reader), "6.20 [DISPLAY-SUBJECT] nobody is brought to a user that said nothing");
+        h.send(Speaks{id, "openhal.unheard-of@9.9", ""});
+        r.hold(!next(reader), "6.20 [DISPLAY-SUBJECT] nor to one whose protocol the provider does not know");
+        const auto protocol = h.protocol();
+        h.send(Speaks{id, protocol, ""});
+        const auto first = next(reader);
+        if (!r.hold(first && first->protocol == protocol && h.reading(), "6.20 [DISPLAY-SUBJECT] who reads comes with a connection, and speaks what the user does")) return r;
+        h.reads(false);
+        r.hold(!next(reader) && !h.reading(), "6.20 [DISPLAY-SUBJECT] the connection ends when nobody reads any more");
+        h.reads(true);
+        r.hold(next(reader).has_value() && h.reading(), "6.20 [DISPLAY-SUBJECT] and who reads after that has another");
+        h.send(Speaks{id, "", ""});
+        r.hold(!next(reader) && !h.reading(), "6.20 [DISPLAY-SUBJECT] it ends with the subject too");
+    } else r.hold(true, "6.20 [DISPLAY-SUBJECT] not examined: the harness has nobody who reads");
     return r;
 }
 
