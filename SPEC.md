@@ -1040,7 +1040,8 @@ What a decoder has to know of a sequence before its first picture stands within 
 
 13.2 `can` says of a codec, for each form and direction, which kinds of pictures it takes, their greatest size, how many
 of these it manages in a second where that is known, and whether it is hardware: a provider may
-have a program do it where there is none. A codec is told of whole before anything is asked of it. [CODEC-CAN]
+have a program do it where there is none. All of them are told of after the hello; one without a form says that there are no more.
+[CODEC-CAN]
 
 13.3 **A coder** is one sequence, one way. A user `open`s it under a number of its choosing, on a codec or on any, which is
 hardware where there is some. It says the form, the kind of its pictures, their width and height, both even where colours are

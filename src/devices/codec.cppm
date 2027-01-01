@@ -28,7 +28,7 @@ struct Pace {
     bool operator==(const Pace&) const = default;
 };
 
-// Provider → user, for each form and way of a codec, after the message that says it is there.
+// Provider → user, for each form and way of a codec, after the message that says it is there; without a form: no more of them.
 struct Can {
     static constexpr std::uint32_t kNumber = 192;
     std::uint32_t device { 0 };
