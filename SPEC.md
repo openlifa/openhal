@@ -10,7 +10,7 @@ and several are there at once.
 It has one model for every device (§3): what a device is known by, how it is
 told that one comes and goes, the conversation in which it is used, the rights
 it is given with, and the memory both sides share. A **class** of devices ---
-sound (§5), displays and input (§6), terminals (§10), GPUs (§11) --- adds what
+sound (§5), displays and input (§6), terminals (§10), GPUs (§11), video (§13) --- adds what
 is its own: how its data goes. What means the same for every device is said
 once, in §3; what does not is said by its class.
 
@@ -20,7 +20,9 @@ GPUs across a boundary (§11). 0.7 states the model of §3 and has every class b
 terminals follow it, gives displays, input and sound across a boundary, and
 states how disks are made and kept (§9.15). It takes out of displays what is no
 device's. 0.8 has another computer's devices: the same conversation over a stream of
-bytes (§3, *Over a stream*), sound (5.7) and pictures (6.13) upon it. A class keeps the
+bytes (§3, *Over a stream*), sound (5.7) and pictures (6.13) upon it; video, encoded and
+decoded (§13), also for the pictures that go to another computer (6.16); and the size a disk's
+writes are kept apart at (§9.15). A class keeps the
 version at which what it says between two programs of one computer last changed.
 
 What is a device and what is not is decided by one question: with the desktop taken
@@ -744,7 +746,8 @@ queue the guest took down, writes nothing of the reply. [MACHINE-DEVICE]
 
 9.15 **A block device** (virtio-blk) is a disk of a size in sectors of 512
 bytes, read-only where it is so given. The guest reads, writes, flushes,
-discards and writes zeroes, and reads a name of at most 20 bytes. What reaches
+discards and writes zeroes, and reads a name of at most 20 bytes and the size writes are kept
+apart at, as the blocks of its medium. What reaches
 beyond the end, is not whole sectors or writes a read-only disk is answered as
 an I/O error, and reaches no disk. The device asks its disk as §9.14 does its
 file service, submitted and answered from any context:
@@ -763,7 +766,9 @@ before it was submitted. [MACHINE-DEVICE]
 implementation has the ones it can. `openhal.disk` has them as concepts.
 
 *Its traits* (`DiskTraits`): whether it is only read, whether what is discarded is given
-back to whoever keeps it, whether it can be made larger, and the unit in which it takes room.
+back to whoever keeps it, whether it can be made larger, the unit in which it takes room, and the size a write
+is kept apart at: one that begins at a multiple of it and is as long as some of them leaves what lies beside it as
+it was, also where the power is lost meanwhile. A smaller one may not, for a medium writes the whole piece anew.
 A user decides by these and asks for no name of an implementation. [DISK-TRAITS]
 
 *Its keeping* (`DiskStore`): a disk is **made** at a size, holding zeroes; **opened** as

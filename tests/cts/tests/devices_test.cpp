@@ -275,7 +275,7 @@ struct Disks {
         std::string           broken;
 
         std::uint64_t size() const { return kept->size; }
-        disk::Traits traits() const { return {.read_only = !writes, .unit = broken == "unit" ? 700u : 512u}; }
+        disk::Traits traits() const { return {.read_only = !writes, .unit = broken == "unit" ? 700u : 512u, .apart = broken == "apart" ? 0u : 4096u}; }
         disk::Result<std::vector<disk::Extent>> extents() const {
             std::vector<disk::Extent> out;
             for (const auto& [at, bytes] : kept->sectors) {
@@ -401,6 +401,6 @@ int main() {
         expect(r.ok()) << all(r);
         expect(ge(r.held, 24)) << r.held;
     };
-    for (const auto* broken : {"unit", "extents", "end", "beneath", "any beneath"})
+    for (const auto* broken : {"unit", "apart", "extents", "end", "beneath", "any beneath"})
         test("disks break it: "s + broken) = [=] { Disks d{{broken}}; expect(!conformance::check_disk(d).ok()); };
 }
