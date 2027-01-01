@@ -1,4 +1,4 @@
-# openhal Specification, version 0.7 (parts two and three: draft)
+# openhal Specification, version 0.8 (parts two and three: draft)
 
 ## 1. Scope
 
@@ -19,7 +19,9 @@ on (§8, §9, draft), terminals and how a device is given (§10, §12, draft), a
 GPUs across a boundary (§11). 0.7 states the model of §3 and has every class but
 terminals follow it, gives displays, input and sound across a boundary, and
 states how disks are made and kept (§9.15). It takes out of displays what is no
-device's.
+device's. 0.8 has another computer's devices: the same conversation over a stream of
+bytes (§3, *Over a stream*), sound (5.7) and pictures (6.13) upon it. A class keeps the
+version at which what it says between two programs of one computer last changed.
 
 What is a device and what is not is decided by one question: with the desktop taken
 away and one program and the hardware left, is it still there? A monitor, a key and a
@@ -81,7 +83,8 @@ driver interface: `drm`, `nvidia`, `dxg`, `metal`, `dxgi`), `default` (`1`,
 the system's default audio endpoint). 0.5: `terminal-kind` (`console`, `virtual`,
 `remote`; a terminal); `driver-version` (a GPU's kernel driver version, which a
 user-space driver given with it must match, §12.4); `api` (a GPU's interfaces,
-comma-separated: `vulkan`, `gl`, `metal`, `d3d12`).
+comma-separated: `vulkan`, `gl`, `metal`, `d3d12`). 0.8: `at` (any device of another
+computer's: what its person calls that computer).
 
 ### The conversation (0.7)
 
@@ -146,6 +149,34 @@ what was given, takes what it acts upon out of shared memory before it looks at 
 conversation at what does not fit or cannot be read: `ended` says why, and nothing more is done. A
 user whose provider is gone starts another and begins anew. [PROVIDER-UNTRUSTED]
 
+### Over a stream (0.8)
+
+3.13 Where the two sides share no memory and pass no handles --- over a network, or through a
+machine's channel --- the same messages go over a stream of bytes, each preceded by its length in
+32 bits. `memory`, `forget`, `files`, `tell` and `reached` are not said there. What a message would have in memory
+or in a file follows it, preceded by the length of what follows in 32 bits: the rows of a picture
+without gaps, of a `frame` those of each changed rectangle in turn; or what is given. Where that is
+shorter than what it stands for it is one block of LZ4; it is never longer. At most 2^28 bytes belong
+to a message. Of a place in memory the message then says only whether there is one: a memory of 0 is none,
+and its offset means nothing. [STREAM-CARRIED]
+
+3.14 A provider over a stream states the part `far`, beside the parts of its classes. Each of its
+devices has the trait `at`, and a display the origin `remote`. What it says of them is what their
+computer says of them: a user that knows the devices of its own knows these. Numbers a user
+chooses are its own, as they are in its other conversations. [STREAM-DEVICES]
+
+3.15 **A stream that ends is a device that is unplugged.** Every device of it is gone, whatever is
+held is let go, and a stream that comes after it begins anew. Whoever lends a device may end the
+stream at any time, and need not say why. [STREAM-ENDS]
+
+3.16 A time said over a stream is of the clock of the computer that says it. Two of them say what
+passed between; one says nothing to the other computer. Who gives these devices on to a program of its own computer
+gives each time as its own clock had it when the message came, no earlier than the one before. [STREAM-TIME]
+
+3.17 **Who is between.** A program that uses such devices need not know the stream: one that stands at each
+end, a user of the provider there and a provider to the user here, makes of memory what follows a message, and back.
+It adds no right: what the one there was not given, the one here does not state. [STREAM-BETWEEN]
+
 ## 4. Conformance
 
 `openhal::conformance::check(source)` compiles only for a type that satisfies
@@ -164,7 +195,7 @@ the concept, and when run, holds that:
 4.6 the same devices listed twice have the same ids.
 
 A provider is held to §3.5 to §3.12 by `check_provider`, whichever class it has, and to its class by
-that one's check. The checks are a package of their own, `openhal-conformance`, which an
+that one's check; those of another computer (§3.13 to §3.17) through the two that stand between, by the same checks. The checks are a package of their own, `openhal-conformance`, which an
 implementation's tests depend on and nothing else does.
 
 ## 5. Sound (0.7)
@@ -228,6 +259,15 @@ does not go on is `closed` with its reason, and the rest goes on.
 | 102 | tell | U | stream u32, position u32 |
 | 103 | reached | P | stream u32, position u32 |
 | 104 | closed | P | stream u32, reason string |
+| 105 | sound | U, P | stream u32, position u32, bytes u32, whole frames: over a stream of bytes alone (5.7) |
+| 106 | heard | P, U | stream u32, position u32, lacked u32, delay u32: the same |
+
+5.7 **Over a stream of bytes** (§3.13) each side has a ring of its own, `frames` long, and no memory is named. `sound` carries
+frames, which follow it, from a position on: of an output the user says it, of an input the provider. `heard`
+says to which position whoever reads has read, with `lacked` and `delay` as the ring's head has them: a provider of an
+output says it while the stream runs, every 20 milliseconds at least, and the user of an input as often. Who writes says no more than
+the other's ring has room for; of an input what finds no room is left out, counted in `lacked` of the next `heard`, which the
+provider says of its own, and the positions go on over it. [SOUND-FAR]
 
 ## 6. Displays and input (0.7)
 
@@ -345,6 +385,21 @@ a level (0 plain, 1 with Shift, 2 with AltGr, 3 with both) a character. Text is 
 what a layout, a compose sequence or an input method makes of keys is the desktop's.
 [INPUT-LAYOUT]
 
+### Displays over a stream (0.8)
+
+6.13 **Frames under way.** Over a stream of bytes (§3.13) the user need not wait for `shown` before the next frame of a
+display. Each says what is other than in the one before it, whether a person saw that or not; the first of a size, and the
+first after `take`, is whole. The provider shows the newest that is whole and says `shown` of that one, which is the answer for
+all before it. How many are under way is for the user to judge, by how long one waits before it goes: no longer than until the next
+picture of the display. What would wait longer is left out before it is said, and the next has what it had. [DISPLAY-FAR]
+
+6.14 `shifted` says, before a frame, that what lay in a rectangle of the picture lies at another place now: what a person
+scrolls. It holds for the picture before that frame, and of several each for what the one before it made. What was
+there stays, where nothing lies upon it. [DISPLAY-SHIFTED]
+
+6.15 `file` gives a file in the place of `files`: the last part of its name, and what it holds, which follows it. Directories are not
+given. One without a name says that there are no more. [DISPLAY-FILE]
+
 ### The messages
 
 Every number of a rectangle is its left, top, width and height.
@@ -374,6 +429,8 @@ Every number of a rectangle is its left, top, width and height.
 | 52 | files (+ one handle each) | P | number u64, names list of strings, more u8 |
 | 53 | pick | U | number u64, display u32, what u32 (0 a file, 1 files, 2 a directory, 3 to save), title string, name string, endings list of strings |
 | 54 | looks | P | dark u32, still u32 (each: 0 not known, 1 no, 2 yes) |
+| 55 | shifted | U | display u32, from u32 u32 u32 u32, to x u32, y u32: over a stream alone, as the next |
+| 56 | file (+ what it holds) | P | number u64, name string, bytes u64 |
 | 64 | capabilities | P | device u32, kinds u32 (1 keyboard, 2 pointer, 4 touch, 8 pen, 16 gamepad), display u32 (0: none), axes list of u32, three each: code, least, most |
 | 65 | report | P | device u32, when u64, events list of u64 (each: type, 16 bits, code, 16 bits, value, 32 bits, from the highest) |
 | 66 | effect | U | device u32, lamps u32 (1 Num, 2 Caps, 4 Scroll), strong u32, weak u32 (0 to 65535), milliseconds u32 |

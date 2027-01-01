@@ -13,6 +13,9 @@ export namespace openhal::provider {
 
 inline constexpr std::uint32_t kProtocol = 1;
 
+// The part a provider states that is reached over a stream of bytes (§3.14), and the trait of a device of another computer's.
+inline constexpr std::string_view kFar = "far", kAt = "at";
+
 // The first number of each class's messages; a class has 32.
 namespace numbers {
 inline constexpr std::uint32_t common = 1, display = 32, input = 64, audio = 96, gpu = 128, terminal = 160;
