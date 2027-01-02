@@ -30,12 +30,12 @@ const auto kDisplay = [] {
     using namespace input;
     return with_common(std::vector<display::Message>{Display{.display = 1, .modes = {1, 2}}, Take{1, 2}, Leave{1}, Frame{1, 2, 3, 4, 5, 6, 7, {1, 2, 3, 4}}, Shown{1, 2, 3},
                                                      Pointer{.display = 1, .name = "text"}, Point{1, 2, 3}, Capabilities{1, 1, 0, {0, 0, 9}}, Report{1, 2, {3}}, Effect{1, 2, 3, 4, 5},
-                                                     Layout{"us", true, {1}}, Open{.title = "a"}, Shut{1}, Asked{1}, State{1, 3}, Set{1, "b"}, Areas{1, {0, 1, 2, 3, 4}}, Menu{1, 2, 3},
+                                                     Layout{"us", true, {1}}, Listens{kind::heard | kind::gamepad}, Open{.title = "a"}, Shut{1}, Asked{1}, State{1, 3}, Set{1, "b"}, Areas{1, {0, 1, 2, 3, 4}}, Menu{1, 2, 3},
                                                      Hold{1, true, false}, Typing{.display = 1, .wanted = true, .purpose = Purpose::lines}, Text{1, false, "ni", 0, 2},
                                                      Offer{.number = 4, .types = {"text/plain"}}, Ask{4, "text/plain"}, Give{4, "text/plain", true, 9}, Files{4, {"a", "b"}, true},
                                                      Pick{.number = kPicked + 5, .what = What::save, .endings = {"txt"}}, Looks{Known::yes, Known::no}, Shifted{1, 2, 3, 4, 5, 6, 7}, File{4, "a", 9},
                                                      Coded{1, 2, "hevc", true, 3, 4, 5, 6, 7}, Decodes{1, {"hevc", "mrender@1"}}, Lacking{1, 2},
-                                                     Speaks{1, "openmui.tree@0.1", "main"}, Reader{"openmui.tree@0.1", May::reversible}});
+                                                     Speaks{1, "openmui.tree@0.1", "main"}, Reader{"openmui.tree@0.1", May::reversible}, Program{"org.example.notes"}});
 }();
 const auto kAudio = [] {
     using namespace audio;
@@ -98,7 +98,7 @@ std::vector<std::uint32_t> from(std::initializer_list<std::pair<std::uint32_t, s
 
 int main() {
     "the messages of each conversation are written and read"_test = [] {
-        there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 61}, {64, 67}}));
+        there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 62}, {64, 68}}));
         there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 106}}));
         there_and_back(kGpu, [](const auto& m) { return gpu::encode(m); }, [](std::span<const std::byte> b) { return gpu::decode(b); }, from({{1, 7}, {128, 136}}));
         there_and_back(kCodec, [](const auto& m) { return codec::encode(m); }, [](std::span<const std::byte> b) { return codec::decode(b); }, from({{1, 7}, {192, 200}}));
@@ -153,6 +153,12 @@ int main() {
         expect(!lies_within(4096, ~0ull - 3, 128, 32, 32) && !lies_within(~0ull, 0, 0xffff'fffc, 0x3fff'ffff, 2) && !lies_within(4096, 0, 128, 0, 32));
     };
 
+    "a program is named from the widest to the narrowest"_test = [] {
+        using display::names_program;
+        for (const auto name : {"org.example.notes", "notes", "org.example.Notes_2-b"}) expect(names_program(name)) << name;
+        for (const auto name : {"", ".", "org..notes", ".org", "org.", "org/notes", "org notes", "org.\xc3\xa9"}) expect(!names_program(name)) << name;
+        expect(names_program(std::string(128, 'a')) && !names_program(std::string(129, 'a')));
+    };
     "a ring takes what it has room for, round its end, and never more than there is"_test = [] {
         for (std::uint32_t n = 1; n <= 8; ++n) {
             const auto at = audio::positions(n);

@@ -113,8 +113,8 @@ provider that states it, and for the check:
 
 | Class | Parts |
 |---|---|
-| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject` |
-| input (§6.10) | `input`, `gamepad`, `layout` |
+| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject`, `program` |
+| input (§6.10) | `input`, `gamepad`, `layout`, `listens` |
 | audio (§5) | `play`, `record` |
 | gpu (§11) | `render`, `compute` |
 | codec (§13) | `encode`, `decode` |
@@ -443,6 +443,23 @@ connection alone. [DISPLAY-SUBJECT]
 
 6.22 A provider over a stream (§3.13) passes no handles, and does not state the part `subject`; its user says no `speaks`. [DISPLAY-SUBJECT]
 
+### Whose a window is (0.8.2)
+
+6.23 A system groups its windows, and finds their name and their icon, by the program that has them; and that would be the provider. `program`
+says whose the displays are that are `open`ed after it, until it is said again: by a name of letters of ASCII, digits, `-` and `_`, in parts
+with a dot between them, from the widest to the narrowest, as `org.example.notes`, of at most 128 bytes; another does not fit (§3.12). The provider gives it to the system where the system
+keeps such a name of a window. It is no right and no proof: nothing is granted by it, and one who stands between a program and the
+provider says it in the program's place. Where a system knows a program by how it was started, and by nothing it says, the provider does not
+state the part. [DISPLAY-PROGRAM]
+
+### Which devices are heard (0.8.2)
+
+6.24 **A device is read for somebody.** Where the part `listens` is stated, `listens` says which kinds of input the user hears from then on. Until it is said these are all but gamepads, because a
+system may be kept awake by one that is open whether anything happens to it or not. Of a kind nobody hears the provider opens no device and reports
+nothing: `there` says which there are; once one is heard, `capabilities` says what it is, and a report how its axes stand. What is held when a kind is heard no longer is let go by a report. [INPUT-LISTENS]
+
+6.25 Of an axis that moved again before the user was told, where it is now is enough. Each press and each letting go is told, in their order. [INPUT-LISTENS]
+
 ### The messages
 
 Every number of a rectangle is its left, top, width and height.
@@ -479,10 +496,12 @@ Every number of a rectangle is its left, top, width and height.
 | 59 | lacking | P | display u32, sequence u32 |
 | 60 | speaks | U | display u32, protocol string (empty: none any more), node string (empty: the whole of it) |
 | 61 | reader (+ a connection) | P | protocol string, most u32 (6.20) |
+| 62 | program | U | name string (6.23; empty: the provider's own again) |
 | 64 | capabilities | P | device u32, kinds u32 (1 keyboard, 2 pointer, 4 touch, 8 pen, 16 gamepad), display u32 (0: none), axes list of u32, three each: code, least, most |
 | 65 | report | P | device u32, when u64, events list of u64 (each: type, 16 bits, code, 16 bits, value, 32 bits, from the highest) |
 | 66 | effect | U | device u32, lamps u32 (1 Num, 2 Caps, 4 Scroll), strong u32, weak u32 (0 to 65535), milliseconds u32 |
 | 67 | layout | P | name string, first u8, keys list of u64 (each: code, 16 bits, level, 16 bits, character, 32 bits, from the highest) |
+| 68 | listens | U | kinds u32 (6.24; as of `capabilities`) |
 
 ## 7. Matters this version does not settle
 

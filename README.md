@@ -12,7 +12,7 @@ GPUs, video, terminals and disks, and a virtual machine's processors and devices
 
 ```toml
 [dependencies]
-openlifa.openhal = "0.8.1"
+openlifa.openhal = "0.8.2"
 ```
 
 ```cpp

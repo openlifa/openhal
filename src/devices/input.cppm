@@ -10,7 +10,7 @@ export namespace openhal::input {
 inline constexpr std::string_view kInterface = "openhal.input@0.7";
 inline constexpr std::int32_t     kAxisMost = 32767;    // what a position runs to, from 0, across a display
 
-namespace part { inline constexpr std::string_view input = "input", gamepad = "gamepad", layout = "layout"; }
+namespace part { inline constexpr std::string_view input = "input", gamepad = "gamepad", layout = "layout", listens = "listens"; }
 
 // One event of that layer.
 struct Event {
@@ -34,7 +34,10 @@ inline constexpr std::uint16_t here = 0x146, pen = 0x140, eraser = 0x141, touch 
 }
 
 // What a device is, of these one or several.
-namespace kind { inline constexpr std::uint32_t keyboard = 1, pointer = 2, touch = 4, pen = 8, gamepad = 16; }
+namespace kind {
+inline constexpr std::uint32_t keyboard = 1, pointer = 2, touch = 4, pen = 8, gamepad = 16;
+inline constexpr std::uint32_t heard = keyboard | pointer | touch | pen;    // where the user says nothing of it (§6.24)
+}
 
 // Provider → user, for each device after the message that says it is there.
 struct Capabilities {
@@ -64,7 +67,13 @@ struct Layout {
     static void members(auto& m, auto&& f) { f(m.name, m.first, m.keys); }
 };
 
-using Own = std::variant<Capabilities, Report, Effect, Layout>;
+struct Listens {                                       // user → provider: of these kinds from now on
+    static constexpr std::uint32_t kNumber = 68;
+    std::uint32_t kinds { kind::heard };
+    static void members(auto& m, auto&& f) { f(m.kinds); }
+};
+
+using Own = std::variant<Capabilities, Report, Effect, Layout, Listens>;
 using Message = wire::Join<provider::Common, Own>;    // of a connection that carries input alone
 
 std::vector<std::byte> encode(const Message& message);
