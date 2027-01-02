@@ -114,7 +114,7 @@ provider that states it, and for the check:
 
 | Class | Parts |
 |---|---|
-| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject`, `program` |
+| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject`, `program`, `ahead` |
 | input (§6.10) | `input`, `gamepad`, `layout`, `listens` |
 | audio (§5) | `play`, `record` |
 | gpu (§11) | `render`, `compute` |
@@ -315,7 +315,7 @@ Pictures lie in shared memory (§3.9). `frame` says where
 one lies --- rows of pixels of four bytes, blue, green, red and opacity, colours multiplied by it --- and
 which rectangles of it changed since the frame before, all of it where none is said. The provider
 answers `shown` when a person can see it, with the time. Until then the user draws no other
-frame of that display; and the memory of a frame is the user's again when a **later** one was
+frame of that display, but for one ahead (§6.26); and the memory of a frame is the user's again when a **later** one was
 shown. The opacity counts where the user draws the frame around what it `open`ed itself (§6.7); any other
 picture is opaque, whatever it says. A display may be of another size than the frame meanwhile, since a person changes a
 hosted one: the picture then lies at its top left, and what it does not cover is black. A display
@@ -463,6 +463,22 @@ reports nothing: `there` says which there are; once one is heard, `capabilities`
 is heard no longer is let go by a report. [INPUT-LISTENS]
 
 6.25 Of an axis that moved again before the user was told, where it is now is enough. Each press and each letting go is told, in their order. [INPUT-LISTENS]
+
+### A frame ahead (0.8.4)
+
+6.26 **What a person does need not wait for the picture before it.** `shown` keeps the pace of a display, and a user that moves something draws one
+frame for each. What a person does meanwhile would be seen only after the answer to the frame that is under way. Where the part `ahead` is
+stated, the user may draw **one** more frame of a display while one is not answered. It takes the place of that one:
+
+- The provider shows it as soon as the system can, and need not show the earlier one at all. What it says has changed is since the earlier one,
+  whether a person saw that or not.
+- `shown` of the later one is the answer to both. `shown` of the earlier one leaves the later one to be answered, and one more may be drawn then.
+- `shown` is told at the moment it would have been for the earlier one: two frames within one picture of the display take the time of one.
+- A third before either is answered does not fit (§3.12), as a second does not where the part is not stated.
+- The memory of a frame is the user's as §6.5 says: who draws ahead has a third.
+
+A user draws ahead for what a person did --- a press, a key, a text --- and not for what moves by itself, of which more than one in each picture
+of the display is seen by nobody. Who knows nothing of this part draws by `shown`, as before. [DISPLAY-AHEAD]
 
 ### The messages
 
