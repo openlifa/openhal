@@ -129,7 +129,6 @@ int main() {
         expect(!other([](auto& b) { b.left = 7140; })) << "the time left goes on by itself";
         expect(other([](auto& b) { b.charge = 79; }) && other([](auto& b) { b.does = power::Does::charged; }) && other([](auto& b) { b.stands = power::Stands::low; }));
         expect(one.taken() && power::Battery{}.taken() && !power::Battery{.charge = 101}.taken());
-        expect(!power::is_short({}) && power::is_short({Known::no, Known::unknown}) && power::is_short({Known::yes, Known::yes}));
     };
 
     "what is said of input is the same on a connection of its own"_test = [] {

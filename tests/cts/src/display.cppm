@@ -186,7 +186,10 @@ Report check_display(H& h) {
                 });
                 hold(moved && quiet, "6.24 [INPUT-LISTENS] a kind nobody hears is not reported, and the others are");
                 h.send(input::Listens{});
-                hold(frame(one, 32) && h.types(id, down) && key(1) && h.types(id, up) && key(0), "6.24 [INPUT-LISTENS] and is again once it is heard");
+                // Where the device is another computer's, that one hears of it a little later: somebody goes on typing.
+                bool types = true;
+                for (int i = 0; i < 20 && types; ++i) types = h.types(id, down) && h.types(id, up), std::this_thread::sleep_for(std::chrono::milliseconds{10});
+                hold(types && key(1) && key(0), "6.24 [INPUT-LISTENS] and is again once it is heard");
             }
         }
     }

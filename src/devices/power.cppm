@@ -48,9 +48,6 @@ using Message = wire::Join<provider::Common, Own>;
 std::vector<std::byte> encode(const Message& message);
 std::expected<Message, std::string> decode(std::span<const std::byte> bytes);
 
-// Whether a user has a reason to do less. What is not known is none.
-constexpr bool is_short(const Supply& supply) { return supply.saves == Known::yes || supply.outside == Known::no; }
-
 }  // namespace openhal::power
 
 module :private;

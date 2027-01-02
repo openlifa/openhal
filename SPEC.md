@@ -1147,11 +1147,11 @@ in a process that serves one user. [CODEC-UNTRUSTED]
 14.1 What a computer runs by, and what is left of it. The class is `openhal.power@0.8`. It is read and changes nothing: a user has no
 message of this class, and one that it sends does not fit (§3.12). Two parts (§3.8) are given apart: `supply`, of the computer as a whole, and
 `batteries`, of each there is. How full a battery is, from one minute to the next, tells one computer from another; a program
-that only does less where power is short needs `supply` alone. [POWER-CONNECTION]
+that does less where the computer saves needs `supply` alone. [POWER-CONNECTION]
 
 14.2 `supply` says whether the computer runs by what comes from outside, and whether it saves: a person, or the system for them, asked it to
-do less for longer. Each is yes, no, or not known, and what is not known is never said as no; a user takes it for no reason to do less. A computer without
-a battery runs from outside. It is said once after the hello, and again when it is other than it was. [POWER-SUPPLY]
+do less for longer. Each is yes, no, or not known, and what is not known is never said as no. What a user does about it is its own to choose: that the
+computer runs by a battery is not that it was asked to save. A computer without a battery runs from outside. It is said once after the hello, and again when it is other than it was. [POWER-SUPPLY]
 
 14.3 A battery is a device of the kind `power`. `battery` says of it whether the computer runs by it or it is another device's, as a mouse's or a
 headset's; what it does; how much of what it holds is left, in hundredths; in how many seconds it is empty, or full, as the system reckons;
