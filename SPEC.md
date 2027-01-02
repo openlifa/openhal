@@ -454,9 +454,11 @@ state the part. [DISPLAY-PROGRAM]
 
 ### Which devices are heard (0.8.2)
 
-6.24 **A device is read for somebody.** Where the part `listens` is stated, `listens` says which kinds of input the user hears from then on. Until it is said these are all but gamepads, because a
-system may be kept awake by one that is open whether anything happens to it or not. Of a kind nobody hears the provider opens no device and reports
-nothing: `there` says which there are; once one is heard, `capabilities` says what it is, and a report how its axes stand. What is held when a kind is heard no longer is let go by a report. [INPUT-LISTENS]
+6.24 **A device is read for somebody.** Where the part `listens` is stated, `listens` says which kinds of input the user hears from then
+on. Until it is said these are all but gamepads, because a system may be kept awake by one that is open whether anything happens to it or not; so a
+user written before this version hears of no gamepad from such a provider, and that is meant. Of a kind nobody hears the provider opens no device and
+reports nothing: `there` says which there are; once one is heard, `capabilities` says what it is, and a report how its axes stand. What is held when a kind
+is heard no longer is let go by a report. [INPUT-LISTENS]
 
 6.25 Of an axis that moved again before the user was told, where it is now is enough. Each press and each letting go is told, in their order. [INPUT-LISTENS]
 
