@@ -3,7 +3,7 @@
 [package]
 namespace   = "openlifa"
 name        = "openhal-conformance"
-version     = "0.8.4"
+version     = "0.8.5"
 description = "The checks an implementation of openhal runs against itself"
 license     = "Apache-2.0"
 authors     = ["OpenLifa"]

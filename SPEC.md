@@ -235,7 +235,10 @@ reads it moves `read`. Both count frames from 0 and go on from 2^32 - 1 to 0, an
 frame's place is its number modulo the room. No message crosses for sound that keeps
 flowing. An output whose reader finds nothing plays silence, and `lacked` counts the
 frames it had to; an input whose writer finds no room drops frames, and counts them
-there. [SOUND-RING]
+there. [SOUND-RING] How soon an output is heard is its user's choice, by `frames`: beyond
+the ring a provider holds no more than the ring has room for, but for what its endpoint
+takes by itself, and more only after that was too little to play without a break. `delay`
+is what is held (0.8.5).
 
 | Bytes | Word | Written by |
 |---|---|---|
