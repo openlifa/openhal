@@ -154,12 +154,12 @@ struct Pretended : Side<display::Message> {
 
 // A player with no loudspeaker, that hears whatever is asked about at once.
 struct Player : Side<audio::Message> {
-    struct Stream { Bytes memory; audio::Ring ring; bool runs { false }; };
+    struct Stream { Bytes memory; audio::Ring ring; bool runs { false }; std::uint64_t most { 20'000'000 }; int said { 0 }; };
     std::map<std::uint32_t, Stream> streams;
 
     explicit Player(std::string what = "") {
         broken = std::move(what);
-        hello(audio::kInterface, {std::string(audio::part::play)});
+        hello(audio::kInterface, {std::string(audio::part::play), std::string(audio::part::latency)});
         there(1, Kind::AudioOutput, "0", broken == "name" ? "" : "nobody's");
         replies.push_back(audio::Endpoint{.device = 1, .is_default = true, .rate = 48000, .channels = 2});
     }
@@ -178,12 +178,17 @@ struct Player : Side<audio::Message> {
     }
     void take(const audio::Start& s) { streams[s.stream].runs = true; }
     void take(const audio::Close& s) { streams.erase(s.stream); }
+    void take(const audio::Latency& l) {
+        auto& s = streams[l.stream];
+        s.most = broken == "late for haste" ? 500'000'000 - l.most : l.most, ++s.said;
+    }
     void take(const audio::Tell& t) {
         auto& s = streams[t.stream];
+        if (broken == "stops when it is said anew" && s.said > 2) return;
         std::vector<std::byte> heard(64 * 8);
         while (s.ring.there() != 0) s.ring.take(heard);
         if (broken != "counted") s.ring.lack(480);
-        s.ring.stands(960, 12345);
+        s.ring.stands(static_cast<std::uint32_t>(std::max<std::uint64_t>(s.most / 1000 * 48 / 1000, 120)), 12345);
         replies.push_back(audio::Reached{t.stream, broken == "position" ? t.position + 1 : t.position});
     }
 };
@@ -434,9 +439,9 @@ int main() {
         Player p;
         const auto r = conformance::check_audio(p);
         expect(r.ok()) << all(r);
-        expect(ge(r.held, 18)) << r.held;
+        expect(ge(r.held, 21)) << r.held;
     };
-    for (const auto* broken : {"name", "takes anything", "silent", "position", "counted"})
+    for (const auto* broken : {"name", "takes anything", "silent", "position", "counted", "late for haste", "stops when it is said anew"})
         test("a player breaks it: "s + broken) = [=] { Player p{broken}; expect(!conformance::check_audio(p).ok()); };
 
     "what makes video keeps the specification"_test = [] {
