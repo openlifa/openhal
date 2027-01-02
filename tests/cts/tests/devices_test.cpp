@@ -9,9 +9,11 @@ import openhal.conformance.audio;
 import openhal.conformance.codec;
 import openhal.conformance.disk;
 import openhal.conformance.display;
+import openhal.conformance.power;
 import openhal.disk;
 import openhal.display;
 import openhal.input;
+import openhal.power;
 import openhal.provider;
 
 using namespace boost::ut;
@@ -283,6 +285,37 @@ struct Filmed : Side<codec::Message> {
 };
 
 // Disks as maps of the sectors that were written.
+// A computer that runs by a battery, with a mouse that has one of its own; `change` plugs it in.
+struct Carried : Side<power::Message> {
+    explicit Carried(std::string how = "") {
+        broken = std::move(how);
+        hello(power::kInterface, broken == "parts" ? std::vector<std::string>{"something"} : broken == "unasked" ? std::vector<std::string>{"supply"} : std::vector<std::string>{"supply", "batteries"});
+        there(1, Kind::Power, "0", "the battery");
+        there(2, broken == "kind" ? Kind::Input : Kind::Power, "mouse", "a mouse");
+        replies.push_back(own);
+        replies.push_back(power::Battery{.device = broken == "device" ? 3u : 2u, .stands = power::Stands::enough});
+        if (broken != "all") replies.push_back(power::Battery{});
+        if (broken != "supply") replies.push_back(power::Supply{Known::no, Known::no});
+        if (broken == "twice") replies.push_back(power::Supply{Known::no, Known::no});
+    }
+    power::Battery own{1, true, power::Does::used, 80, 7200, power::Stands::enough};
+    void change() {
+        if (broken == "quiet") return;
+        own.does = power::Does::charged, own.charge = broken == "charge" ? 101 : 81;
+        if (broken == "same") replies.push_back(own);
+        replies.push_back(own), replies.push_back(power::Supply{broken == "stale" ? Known::no : Known::yes, Known::no});
+    }
+    void send(const power::Message& m) {
+        if (over) return;
+        const auto read = power::decode(power::encode(m));
+        if (!read) return end(read.error());
+        std::visit([&](const auto& each) { take(each); }, *read);
+    }
+    using Side::take;
+    void take(const power::Supply&) { if (broken != "told") end("it is read, and not written"); }
+    void take(const power::Battery&) { end("it is read, and not written"); }
+};
+
 struct Disks {
     struct Kept {
         std::uint64_t                                         size { 0 };
@@ -414,6 +447,15 @@ int main() {
     };
     for (const auto* broken : {"parts", "device", "all", "takes anything", "silent", "waits", "first", "whole", "no room", "without", "lost", "opaque", "colours", "believes", "goes on", "pace", "read", "outside"})
         test("what makes video breaks it: "s + broken) = [=] { Filmed f{broken}; expect(!conformance::check_codec(f).ok()); };
+
+    "what says how a computer runs keeps the specification"_test = [] {
+        Carried c;
+        const auto r = conformance::check_power(c);
+        expect(r.ok()) << all(r);
+        expect(ge(r.held, 14)) << r.held;
+    };
+    for (const auto* broken : {"parts", "unasked", "kind", "device", "all", "supply", "twice", "charge", "quiet", "stale", "same", "told"})
+        test("what says how a computer runs breaks it: "s + broken) = [=] { Carried c{broken}; expect(!conformance::check_power(c).ok()); };
 
     "what every provider holds"_test = [] {
         Player p;

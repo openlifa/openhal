@@ -232,7 +232,7 @@ struct Pick {
     std::vector<std::string> endings;
     static void members(auto& m, auto&& f) { f(m.number, m.display, m.what, m.title, m.name, m.endings); }
 };
-enum class Known : std::uint8_t { unknown, no, yes };
+using openhal::Known;
 struct Looks {                                         // provider → user
     static constexpr std::uint32_t kNumber = 54;
     Known dark { Known::unknown }, still { Known::unknown };
@@ -331,7 +331,6 @@ template <> struct openhal::wire::Range<openhal::display::As> : openhal::display
 template <> struct openhal::wire::Range<openhal::display::Purpose> : openhal::display::From0<openhal::display::Purpose, openhal::display::Purpose::lines> {};
 template <> struct openhal::wire::Range<openhal::display::Place> : openhal::display::From0<openhal::display::Place, openhal::display::Place::over> {};
 template <> struct openhal::wire::Range<openhal::display::What> : openhal::display::From0<openhal::display::What, openhal::display::What::save> {};
-template <> struct openhal::wire::Range<openhal::display::Known> : openhal::display::From0<openhal::display::Known, openhal::display::Known::yes> {};
 template <> struct openhal::wire::Range<openhal::display::May> : openhal::display::From0<openhal::display::May, openhal::display::May::external> {};
 
 namespace openhal::display {

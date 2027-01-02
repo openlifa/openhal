@@ -8,6 +8,7 @@ import openhal.display;
 import openhal.gpu;
 import openhal.input;
 import openhal.machine;
+import openhal.power;
 import openhal.provider;
 
 using namespace boost::ut;
@@ -49,6 +50,7 @@ const auto kCodec = [] {
     return with_common(std::vector<codec::Message>{Can{1, "hevc", Way::decodes, kind::halved | kind::deep, 8192, 8192, 120, true}, codec::Open{.way = Way::decodes, .form = "av1", .width = 16, .height = 16},
                                                    Code{1, 2, true, {3, 4}, 5, {6, 7}, 8}, codec::Coded{1, 2, true, 3, "why"}, Repace{1, {120'000, 50'000'000, 80}}, Lost{1, 7}, codec::Close{1}, codec::Closed{1, "why"}, codec::Read{1, 2}});
 }();
+const auto kPower = with_common(std::vector<power::Message>{power::Supply{Known::no, Known::yes}, power::Battery{1, true, power::Does::used, 80, 7200, power::Stands::enough}});
 const std::vector<cpu::Message> kCpu{cpu::Hello{.backend = "kvm", .processors = 8, .memory_bytes = 1ull << 40,
                                                 .modes = {cpu::Mode::x86_64_long, cpu::Mode::x86_32_protected}, .hardware = true, .counter_hz = 2'500'000'000},
                                      cpu::Create{.processors = 3, .memory_bytes = 1 << 20, .start = {.instruction = 7, .stack = 8, .argument1 = 9, .descriptor_limit = 31}},
@@ -102,6 +104,7 @@ int main() {
         there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 106}}));
         there_and_back(kGpu, [](const auto& m) { return gpu::encode(m); }, [](std::span<const std::byte> b) { return gpu::decode(b); }, from({{1, 7}, {128, 136}}));
         there_and_back(kCodec, [](const auto& m) { return codec::encode(m); }, [](std::span<const std::byte> b) { return codec::decode(b); }, from({{1, 7}, {192, 200}}));
+        there_and_back(kPower, [](const auto& m) { return power::encode(m); }, [](std::span<const std::byte> b) { return power::decode(b); }, from({{1, 7}, {224, 225}}));
         there_and_back(kCpu, [](const auto& m) { return cpu::encode(m); }, [](std::span<const std::byte> b) { return cpu::decode(b); }, from({{1, 18}}));
     };
 
@@ -118,6 +121,14 @@ int main() {
         expect(but([](auto& o) { o.width = 1921; }) && but([](auto& o) { o.height = 8; }) && but([](auto& o) { o.width = 1u << 20; }) && but([](auto& o) { o.kind = 3; }) && but([](auto& o) { o.kind = 16; })
                && but([](auto& o) { o.kind = 0; }) && but([](auto& o) { o.pace.rate = 0; }) && but([](auto& o) { o.pace.quality = 101; }));
         expect(!but([](auto& o) { o.width = 1921; o.kind = codec::kind::full; })) << "whose colours are whole";
+    };
+
+    "what a battery says is worth saying again where it is other"_test = [] {
+        const power::Battery one{1, true, power::Does::used, 80, 7200, power::Stands::enough};
+        const auto other = [&](auto&& change) { auto b = one; change(b); return b.other_than(one); };
+        expect(!other([](auto& b) { b.left = 7140; })) << "the time left goes on by itself";
+        expect(other([](auto& b) { b.charge = 79; }) && other([](auto& b) { b.does = power::Does::charged; }) && other([](auto& b) { b.stands = power::Stands::low; }));
+        expect(one.taken() && power::Battery{}.taken() && !power::Battery{.charge = 101}.taken());
     };
 
     "what is said of input is the same on a connection of its own"_test = [] {
