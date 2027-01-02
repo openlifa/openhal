@@ -23,10 +23,11 @@ enum class Kind : std::uint8_t {
     Input,
     Terminal,   // 0.5: a console, a virtual terminal (a pseudo-terminal), a remote one (§10)
     Codec,      // 0.8: what encodes and decodes video (§13)
+    Power,      // 0.8.3: a battery (§14)
 };
 
-inline constexpr std::array<Kind, 7> kKinds{Kind::Gpu, Kind::Display, Kind::AudioOutput, Kind::AudioInput, Kind::Input,
-                                            Kind::Terminal, Kind::Codec};
+inline constexpr std::array<Kind, 8> kKinds{Kind::Gpu, Kind::Display, Kind::AudioOutput, Kind::AudioInput, Kind::Input,
+                                            Kind::Terminal, Kind::Codec, Kind::Power};
 
 constexpr std::string_view name_of(Kind k) {
     switch (k) {
@@ -37,9 +38,13 @@ constexpr std::string_view name_of(Kind k) {
     case Kind::Input: return "input";
     case Kind::Terminal: return "terminal";
     case Kind::Codec: return "codec";
+    case Kind::Power: return "power";
     }
     return "unknown";
 }
+
+// What a system may not say: a thing that is not known is never said as one that is not.
+enum class Known : std::uint8_t { unknown, no, yes };
 
 struct Device {
     Kind kind { Kind::Gpu };

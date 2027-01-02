@@ -3,7 +3,7 @@
 Devices, as a program and as a machine sees them: which there are, what each can do, and how one is given.
 
 A standard of [OpenLifa](https://github.com/openlifa): one model for every device, a class each for displays, input, sound,
-GPUs, video, terminals and disks, and a virtual machine's processors and devices. The specification, and its C++ modules.
+GPUs, video, power, terminals and disks, and a virtual machine's processors and devices. The specification, and its C++ modules.
 
 [![CI](https://github.com/openlifa/openhal/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openhal/actions/workflows/ci.yml)
 [![spec](https://img.shields.io/badge/spec-0.8%20draft-blue)](SPEC.md)
@@ -30,7 +30,7 @@ void show(const S& source) {
 |---|---|
 | [SPEC.md](SPEC.md) | the specification (normative): the model of a device, its classes, the machine a kernel boots on, devices given |
 | [src/common/](src/common/) | what is the same for every device: `openhal`, `openhal.provider`, `openhal.wire`, `openhal.stream` |
-| [src/devices/](src/devices/) | a class each: `openhal.display`, `.input`, `.audio`, `.gpu`, `.codec`, `.terminal`, `.disk` |
+| [src/devices/](src/devices/) | a class each: `openhal.display`, `.input`, `.audio`, `.gpu`, `.codec`, `.power`, `.terminal`, `.disk` |
 | [src/machine/](src/machine/) | a virtual machine's side: `openhal.cpu`, `openhal.machine` |
 | [tests/cts/](tests/cts/) | the conformance suite, a package of its own (`openhal-conformance`) for an implementation's tests |
 

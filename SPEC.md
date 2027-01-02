@@ -10,7 +10,7 @@ and several are there at once.
 It has one model for every device (§3): what a device is known by, how it is
 told that one comes and goes, the conversation in which it is used, the rights
 it is given with, and the memory both sides share. A **class** of devices ---
-sound (§5), displays and input (§6), terminals (§10), GPUs (§11), video (§13) --- adds what
+sound (§5), displays and input (§6), terminals (§10), GPUs (§11), video (§13), power (§14) --- adds what
 is its own: how its data goes. What means the same for every device is said
 once, in §3; what does not is said by its class.
 
@@ -22,7 +22,7 @@ states how disks are made and kept (§9.15). It takes out of displays what is no
 device's. 0.8 has another computer's devices: the same conversation over a stream of
 bytes (§3, *Over a stream*), sound (5.7) and pictures (6.13) upon it; video, encoded and
 decoded (§13), also for the pictures that go to another computer (6.16); and the size a disk's
-writes are kept apart at (§9.15). A class keeps the
+writes are kept apart at (§9.15). 0.8.3 has what a computer runs by (§14). A class keeps the
 version at which what it says between two programs of one computer last changed.
 
 What is a device and what is not is decided by one question: with the desktop taken
@@ -50,6 +50,7 @@ the driver. One kind of device has a shape in each view:
 | input | `openhal.input` (§6.10) | virtio-input |
 | sound | `openhal.audio` (§5) | virtio-snd |
 | terminal | `openhal.terminal` (§10) | the machine's console (virtio-console, §8.5) |
+| power | `openhal.power` (§14) | none in this version |
 | gpu | `openhal.gpu` (§11) | virtio-gpu with a 3D context (§8.6); a device node given to an environment (§12) |
 
 A program written against openkal (the kernel ABI: streams, files, processes and
@@ -69,7 +70,7 @@ holds no implementation and depends on nothing but the standard library.
 ### Which there are
 
 3.1 A source lists the devices of one kind: `gpu`, `display`, `audio-output`,
-`audio-input`, `input`, `terminal` (0.5), `codec` (0.8).
+`audio-input`, `input`, `terminal` (0.5), `codec` (0.8), `power` (0.8.3).
 
 3.2 It answers with the devices (possibly none), or with *could not read* and
 its reason. A failure to read is never an empty list.
@@ -80,7 +81,7 @@ long as the device stays where it is, whoever asks, and is no other's of its kin
 a grant (§12) names a device by it, and so does a user that finds it again.
 
 3.4 Traits this version names: `resolution` (`<w>x<h>`, a display), `builtin`
-(`1`, a display or audio endpoint inside the machine), `driver` (a GPU's
+(`1`, a display, audio endpoint or battery inside the machine), `driver` (a GPU's
 driver interface: `drm`, `nvidia`, `dxg`, `metal`, `dxgi`), `default` (`1`,
 the system's default audio endpoint). 0.5: `terminal-kind` (`console`, `virtual`,
 `remote`; a terminal); `driver-version` (a GPU's kernel driver version, which a
@@ -118,6 +119,7 @@ provider that states it, and for the check:
 | audio (§5) | `play`, `record` |
 | gpu (§11) | `render`, `compute` |
 | codec (§13) | `encode`, `decode` |
+| power (§14) | `supply`, `batteries` |
 
 A part is there whole or not at all. A message of one that is not stated is answered by nothing,
 unless its class has an answer that says no. [PROVIDER-PARTS]
@@ -135,14 +137,14 @@ little-endian, in the order given; a string or a list is a 32-bit count and then
 enumeration is 32 bits, a truth 8. A message is at most 4096 bytes, with at most 8 handles. Numbers
 from 1 to 31 are of every class; each class has 32 of its own, so that one connection may carry
 several and a number is never two messages: display from 32, input from 64, audio from 96, gpu
-from 128, terminal from 160, codec from 192. *P* is from the provider, *U* from the user.
+from 128, terminal from 160, codec from 192, power from 224. *P* is from the provider, *U* from the user.
 
 | No. | Message | From | Fields |
 |---|---|---|---|
 | 1 | hello | P, first and unasked | protocol u32 (1), interfaces list of strings, parts list of strings, memory unit u64 |
 | 2 | refused | P, in the place of hello | reasons list of strings |
 | 3 | ended | P | reason string: nothing more is done |
-| 4 | there | P | number u32 (not 0), kind u32 (0 gpu, 1 display, 2 audio-output, 3 audio-input, 4 input, 5 terminal, 6 codec), id string, name string, vendor string, traits list of (name string, value string) |
+| 4 | there | P | number u32 (not 0), kind u32 (0 gpu, 1 display, 2 audio-output, 3 audio-input, 4 input, 5 terminal, 6 codec, 7 power), id string, name string, vendor string, traits list of (name string, value string) |
 | 5 | gone | P | number u32, reason string |
 | 6 | memory (+ file) | U | memory u32 (not 0), bytes u64 |
 | 7 | forget | U | memory u32 |
@@ -508,7 +510,8 @@ Every number of a rectangle is its left, top, width and height.
 ## 7. Matters this version does not settle
 
 Device events of devices that are not on a bus, and any other operation on a
-device than those stated. Giving a device to a program or an environment is part
+device than those stated. Keeping a computer awake, its sleep, and which mode of
+saving it is in: these are asked of a system and not of a device. Giving a device to a program or an environment is part
 three (0.5, §12).
 
 # Part two: machines (0.6, draft)
@@ -1138,3 +1141,33 @@ in a process that serves one user. [CODEC-UNTRUSTED]
 | 198 | close | U | coder u32 |
 | 199 | closed | P | coder u32, reason string |
 | 200 | read | P | coder u32, number u64 |
+
+## 14. Power (0.8.3)
+
+14.1 What a computer runs by, and what is left of it. The class is `openhal.power@0.8`. It is read and changes nothing: a user has no
+message of this class, and one that it sends does not fit (§3.12). Two parts (§3.8) are given apart: `supply`, of the computer as a whole, and
+`batteries`, of each there is. How full a battery is, from one minute to the next, tells one computer from another; a program
+that only does less where power is short needs `supply` alone. [POWER-CONNECTION]
+
+14.2 `supply` says whether the computer runs by what comes from outside, and whether it saves: a person, or the system for them, asked it to
+do less for longer. Each is yes, no, or not known, and what is not known is never said as no; a user takes it for no reason to do less. A computer without
+a battery runs from outside. It is said once after the hello, and again when it is other than it was. [POWER-SUPPLY]
+
+14.3 A battery is a device of the kind `power`. `battery` says of it whether the computer runs by it or it is another device's, as a mouse's or a
+headset's; what it does; how much of what it holds is left, in hundredths; in how many seconds it is empty, or full, as the system reckons;
+and where it stands. All of them are told of after the hello; one of device 0 says that there are no more. [POWER-BATTERY]
+
+14.4 **Where a battery stands is the system's word.** Where low begins is set there, for everyone, and a user does not reckon it from the hundredths.
+Some batteries say where they stand and nothing else: then the charge is not known. One that is `kept` is neither used nor charged: it is
+full, or the system stops before it is, so that it lasts longer.
+
+14.5 **Nobody is woken for what did not change.** A battery is said again when it does something else, stands elsewhere or has come to another
+hundredth; the time left goes on by itself and is no reason. A provider is told of a change by its system. Where a system does not
+tell, the provider looks every half minute at most, and not at all without a user. [POWER-QUIET]
+
+14.6 Over a stream (§3.13) both are of the computer whose devices they are.
+
+| No. | Message | From | Fields |
+|---|---|---|---|
+| 224 | supply | P | outside u32, saves u32 (each: 0 not known, 1 no, 2 yes) |
+| 225 | battery | P | device u32 (0: no more of them), feeds u8 (the computer runs by it), does u32 (0 not known, 1 used, 2 charged, 3 kept), charge u32 (0 to 100; 255: not known), left u32 (seconds; 0: not known), stands u32 (0 not known, 1 enough, 2 low, 3 critical) |

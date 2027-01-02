@@ -18,7 +18,7 @@ inline constexpr std::string_view kFar = "far", kAt = "at";
 
 // The first number of each class's messages; a class has 32.
 namespace numbers {
-inline constexpr std::uint32_t common = 1, display = 32, input = 64, audio = 96, gpu = 128, terminal = 160, codec = 192;
+inline constexpr std::uint32_t common = 1, display = 32, input = 64, audio = 96, gpu = 128, terminal = 160, codec = 192, power = 224;
 }
 
 // Provider → user, first and unasked.
@@ -76,5 +76,8 @@ using wire::handles_of;
 }  // namespace openhal::provider
 
 template <> struct openhal::wire::Range<openhal::Kind> {
-    static constexpr auto first = openhal::Kind::Gpu, last = openhal::Kind::Codec;
+    static constexpr auto first = openhal::Kind::Gpu, last = openhal::Kind::Power;
+};
+template <> struct openhal::wire::Range<openhal::Known> {
+    static constexpr auto first = openhal::Known::unknown, last = openhal::Known::yes;
 };
