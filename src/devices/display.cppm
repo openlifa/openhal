@@ -17,7 +17,7 @@ inline constexpr std::string_view kInterface = "openhal.display@0.7";
 // The parts of a provider that are this class's (§6.3).
 namespace part {
 inline constexpr std::string_view display = "display", hosted = "hosted", pointers = "pointers", text = "text", exchange = "exchange", drop = "drop",
-                                  pick = "pick", subject = "subject";
+                                  pick = "pick", subject = "subject", program = "program";
 }
 
 // Where a display comes from (§6.1).
@@ -291,8 +291,26 @@ struct Reader {                                        // provider → user; + t
     static void members(auto& m, auto&& f) { f(m.protocol, m.most); }
 };
 
+// ── whose a window is (§6.23) ───────────────────────────────────────
+
+struct Program {                                       // user → provider: of the displays that are opened after it
+    static constexpr std::uint32_t kNumber = 62;
+    std::string name;                                  // "org.example.notes"; empty: the provider's own
+    static void members(auto& m, auto&& f) { f(m.name); }
+};
+constexpr bool names_program(std::string_view name) {
+    const auto part = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; };
+    if (name.empty() || name.size() > 128) return false;
+    bool begun = false;
+    for (const char c : name) {
+        if (c == '.' ? !begun : !part(c)) return false;
+        begun = c != '.';
+    }
+    return begun;
+}
+
 using Own = std::variant<Display, Take, Leave, Frame, Shown, Pointer, Point, Open, Shut, Asked, State, Set, Areas, Menu, Hold, Typing, Text, Offer, Ask,
-                         Give, Files, Pick, Looks, Shifted, File, Coded, Decodes, Lacking, Speaks, Reader>;
+                         Give, Files, Pick, Looks, Shifted, File, Coded, Decodes, Lacking, Speaks, Reader, Program>;
 using Message = wire::Join<provider::Common, Own, input::Own>;
 
 std::vector<std::byte> encode(const Message& message);

@@ -36,6 +36,12 @@ concept Read = requires(H& h, bool on) {
     { h.reading() } -> std::same_as<bool>;            // whether the connection that came last is there still
 };
 
+// Who asks the system whose a window is (§6.23). A harness that cannot leaves it out.
+template <class H>
+concept Lists = requires(H& h, std::uint32_t id) {
+    { h.belongs_to(id) } -> std::same_as<std::string>;    // the program's name, as the system has it
+};
+
 template <DisplayHarness H>
 Report check_display(H& h) {
     using namespace display;
@@ -169,6 +175,19 @@ Report check_display(H& h) {
             });
             const auto& axes = devices[by].axes;
             hold(std::abs(x - 16384) < 200 && std::abs(y - 8192) < 200 && axes.size() % 3 == 0 && axes.size() >= 6, "6.10 a position is told across the display, by a device that has the axes");
+            // Of a kind nobody hears nothing is reported. What was said before a frame is done once that is shown.
+            if (does(input::part::listens)) h.send(input::Listens{input::kind::heard & ~input::kind::keyboard});
+            if (does(input::part::listens) && frame(two, 31) && h.types(id, down) && h.types(id, up) && h.points(id, 8192, 24576)) {
+                bool quiet = true;
+                const auto moved = until(std::type_identity<input::Report>{}, [&](const input::Report& p) {
+                    const auto of = p.events | std::views::transform(Event::of);
+                    quiet &= std::ranges::none_of(of, [](const Event& e) { return e.type == ev::key && e.code == 30; });
+                    return std::ranges::any_of(of, [](const Event& e) { return e.type == ev::abs && e.code == ev::abs_y && std::abs(e.value - 24576) < 200; });
+                });
+                hold(moved && quiet, "6.24 [INPUT-LISTENS] a kind nobody hears is not reported, and the others are");
+                h.send(input::Listens{});
+                hold(frame(one, 32) && h.types(id, down) && key(1) && h.types(id, up) && key(0), "6.24 [INPUT-LISTENS] and is again once it is heard");
+            }
         }
     }
 
@@ -176,10 +195,10 @@ Report check_display(H& h) {
         if (h.resizes(id, 800, 500)) {
             const auto now = until(std::type_identity<Display>{}, [&](const Display& d) { return d.display == id && Mode::of(d.mode).width != mode.width; });
             hold(now && Mode::of(now->mode).width == 800 && Mode::of(now->mode).height == 500, "6.7 a display a person makes larger says its size");
-            hold(frame(two, 31) && sees({{5, 5, kGreen}, {750, 450, 0}}), "6.5 a frame of another size lies at the top left, and beside it it is black");
+            hold(frame(two, 34) && sees({{5, 5, kGreen}, {750, 450, 0}}), "6.5 a frame of another size lies at the top left, and beside it it is black");
             auto large = canvas(4, 800, 500);
             if (!large.bytes.empty()) fill(large, {0, 0, 800, 500}, kBlue);
-            hold(frame(large, 32) && sees({{750, 450, kBlue}}), "6.5 and one of its size fills it");
+            hold(frame(large, 35) && sees({{750, 450, kBlue}}), "6.5 and one of its size fills it");
         }
         h.send(Set{.display = id, .title = "another title", .least_width = 200, .least_height = 100});
         // A menu beside it, over its edge.
@@ -190,7 +209,7 @@ Report check_display(H& h) {
         hold(until(std::type_identity<Gone>{}, [](const Gone& g) { return g.number == kAskedFor + 2; }).has_value(), "6.7 one that is shut is gone");
         if (h.closes(id)) {
             hold(until(std::type_identity<Asked>{}, [&](const Asked& a) { return a.display == id; }).has_value(), "6.7 a person who closes it asks");
-            hold(frame(one, 33).has_value(), "6.7 and it is there until its user shuts it");
+            hold(frame(one, 36).has_value(), "6.7 and it is there until its user shuts it");
         }
     }
     h.send(Forget{3});
@@ -240,6 +259,32 @@ Report check_subject(H& h) {
         h.send(Speaks{id, "", ""});
         r.hold(!next(reader) && !h.reading(), "6.20 [DISPLAY-SUBJECT] it ends with the subject too");
     } else r.hold(true, "6.20 [DISPLAY-SUBJECT] not examined: the harness has nobody who reads");
+    return r;
+}
+
+// Whose a window is (§6.23), in a conversation of its own.
+template <DisplayHarness H>
+Report check_program(H& h) {
+    using namespace display;
+    Report r;
+    const auto hello = meets<Message>(h, r, kInterface);
+    if (!hello || !std::ranges::contains(hello->parts, part::program)) return r;
+    if (!r.hold(std::ranges::contains(hello->parts, part::hosted), "6.23 [DISPLAY-PROGRAM] the displays that are a program's are those the system lends")) return r;
+    if constexpr (Lists<H>) {
+        const auto opened = [&](std::uint32_t id) {
+            h.send(Open{.display = id, .title = "openhal", .width = 320, .height = 200});
+            for (auto m = h.receive(); m && !std::holds_alternative<provider::Ended>(*m); m = h.receive())
+                if (const auto* d = std::get_if<Display>(&*m); d && d->display == id) return true;
+            return false;
+        };
+        const auto first = kAskedFor + 1, second = kAskedFor + 2, third = kAskedFor + 3;
+        h.send(Program{"org.openhal.one"});
+        r.hold(opened(first) && h.belongs_to(first) == "org.openhal.one", "6.23 [DISPLAY-PROGRAM] a window is the program's that was named before it");
+        h.send(Program{"org.openhal.another"});
+        r.hold(opened(second) && h.belongs_to(second) == "org.openhal.another" && h.belongs_to(first) == "org.openhal.one", "6.23 [DISPLAY-PROGRAM] another name is of the windows after it");
+        h.send(Program{""});
+        r.hold(opened(third) && h.belongs_to(third) != "org.openhal.another", "6.23 [DISPLAY-PROGRAM] and without one they are the provider's own");
+    } else r.hold(true, "6.23 [DISPLAY-PROGRAM] not examined: the harness does not ask the system");
     return r;
 }
 

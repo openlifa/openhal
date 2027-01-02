@@ -65,7 +65,7 @@ struct Pretended : Side<display::Message> {
 
     explicit Pretended(bool asked_for, std::string what = "") : hosted(asked_for) {
         broken = std::move(what);
-        std::vector<std::string> parts{std::string(display::part::display), std::string(input::part::input)};
+        std::vector<std::string> parts{std::string(display::part::display), std::string(input::part::input), std::string(input::part::listens)};
         if (hosted) parts.append_range(std::array{std::string(display::part::hosted), std::string(display::part::subject)});
         hello(display::kInterface, parts);
         there(100, Kind::Input, "0", "keys and pointer");
@@ -114,7 +114,10 @@ struct Pretended : Side<display::Message> {
         const auto& s = screens[id];
         return conformance::Sight{s.width, s.height, s.pixels};
     }
+    std::uint32_t heard = input::kind::heard;
+    void take(const input::Listens& l) { if (broken != "listens") heard = l.kinds; }
     bool types(std::uint32_t, const std::vector<input::Event>& events) {
+        if (!(heard & input::kind::keyboard)) return true;
         input::Report r{.device = broken == "device" ? 7u : 100u, .when = 5};
         for (const auto& e : events) r.events.push_back(e.packed());
         replies.push_back(r);
@@ -378,7 +381,7 @@ int main() {
             expect(r.ok()) << all(r);
             expect(ge(r.held, hosted ? 23 : 16)) << r.held;
         };
-        for (const auto* broken : {"unit", "interface", "there", "id", "modes", "shown", "when", "part", "outside", "reason", "device", "axis", "shut", "asked"}) {
+        for (const auto* broken : {"unit", "interface", "there", "id", "modes", "shown", "when", "part", "outside", "reason", "device", "axis", "listens", "shut", "asked"}) {
             if (!hosted && (broken == "shut"s || broken == "asked"s)) continue;
             if (hosted && broken == "modes"s) continue;
             test(which + "it breaks it: " + broken) = [=] { Pretended p{hosted, broken}; expect(!conformance::check_display(p).ok()); };
