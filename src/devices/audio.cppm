@@ -9,7 +9,7 @@ export namespace openhal::audio {
 
 inline constexpr std::string_view kInterface = "openhal.audio@0.7";
 
-namespace part { inline constexpr std::string_view play = "play", record = "record"; }
+namespace part { inline constexpr std::string_view play = "play", record = "record", latency = "latency"; }
 
 enum class Direction : std::uint8_t { output, input };
 enum class Sample : std::uint8_t { integer16, float32 };
@@ -112,7 +112,15 @@ struct Heard {                                         // whoever reads has read
     static void members(auto& m, auto&& f) { f(m.stream, m.position, m.lacked, m.delay); }
 };
 
-using Own = std::variant<Endpoint, Open, Start, Stop, Volume, Close, Tell, Reached, Closed, Sound, Heard>;
+// User → provider, where the part `latency` is stated: how long its frames may lie at the provider, beside those in the ring (§5.8).
+struct Latency {
+    static constexpr std::uint32_t kNumber = 107;
+    std::uint32_t stream { 1 };
+    std::uint64_t most { 0 };                          // nanoseconds; 0: as little as can be kept up
+    static void members(auto& m, auto&& f) { f(m.stream, m.most); }
+};
+
+using Own = std::variant<Endpoint, Open, Start, Stop, Volume, Close, Tell, Reached, Closed, Sound, Heard, Latency>;
 using Message = wire::Join<provider::Common, Own>;
 
 std::vector<std::byte> encode(const Message& message);

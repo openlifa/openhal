@@ -97,6 +97,37 @@ Report check_audio(H& h) {
         h.send(audio::Stop{stream});
         h.send(audio::Close{stream});
     }
+    // How soon it is heard is said again and again while it plays, and nothing is left out or played twice for it.
+    if (does(audio::part::latency)) {
+        constexpr std::uint32_t kFrames = 1u << 15, kPiece = 48 * 300, kStream = 3;
+        const audio::Format format{};
+        const auto memory = share(audio::ring_bytes(format, kFrames));
+        if (!hold(memory.size() >= audio::ring_bytes(format, kFrames), "the harness makes the memory")) return r;
+        h.send(audio::Open{.stream = kStream, .format = format, .frames = kFrames, .memory = memories});
+        audio::Ring ring{memory, format, kFrames};
+        const std::vector<std::byte> sound(kFrames * format.frame_bytes());
+        auto given = ring.put(sound);
+        h.send(audio::Latency{kStream, 500'000'000});
+        h.send(audio::Start{kStream});
+        std::uint32_t at = 0;
+        bool          flows = true;
+        std::array<std::uint32_t, 2> least{~0u, ~0u};    // of what is held: where much is allowed, and where as little as can be
+        for (const std::uint32_t soon : {0u, 1u, 0u, 1u}) {
+            h.send(audio::Latency{kStream, soon ? 0u : 500'000'000u});
+            for (int i = 0; i < 2 && flows; ++i) {
+                at += kPiece;
+                h.send(audio::Tell{kStream, at});
+                const auto  m = next();
+                const auto* e = m ? std::get_if<audio::Reached>(&*m) : nullptr;
+                flows = e && e->stream == kStream && e->position == at && audio::reached(ring.read(), at) && !audio::reached(ring.read(), given + 1);
+                given += ring.put(sound);
+                least[soon] = std::min(least[soon], ring.delay().first);
+            }
+        }
+        hold(flows, "5.8 a stream goes on when how soon it is heard is said anew, and no more is read than was written");
+        hold(least[1] <= least[0] + format.rate / 50, "5.8 no more is held where as little as can be is asked for than where much is allowed");
+        h.send(audio::Close{kStream});
+    }
     // One stream's end is no other's; what reaches outside of the memory ends them all.
     h.send(audio::Open{.stream = 94, .frames = 1000, .memory = 1});
     hold(closed(94), "5.6 the rest goes on when a stream is closed");

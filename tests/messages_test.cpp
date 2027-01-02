@@ -41,7 +41,7 @@ const auto kDisplay = [] {
 const auto kAudio = [] {
     using namespace audio;
     return with_common(std::vector<Message>{Endpoint{1, true, 48000, 2}, Open{.format = {.sample = Sample::float32}, .memory = 1}, Start{1}, Stop{1}, Volume{1, 65536, true}, Close{1},
-                                            Tell{1, 2}, Reached{1, 2}, Closed{1, "why"}, Sound{1, 2, 3}, Heard{1, 2, 3, 4}});
+                                            Tell{1, 2}, Reached{1, 2}, Closed{1, "why"}, Sound{1, 2, 3}, Heard{1, 2, 3, 4}, Latency{1, 5'000'000}});
 }();
 const auto kGpu = with_common(std::vector<gpu::Message>{gpu::Takes{.format = 1, .registry = 4, .extensions = {3, 70, 385}}, gpu::Commands{{std::byte{1}, std::byte{2}}}, gpu::Tell{1, 2}, gpu::Reached{1, 2},
                                                         gpu::Lend{77, 5}, gpu::Lent{5, 1u << 20}, gpu::Kept{5, "why"}, gpu::Fence{3, 7}, gpu::Signalled{3, 7}});
@@ -101,7 +101,7 @@ std::vector<std::uint32_t> from(std::initializer_list<std::pair<std::uint32_t, s
 int main() {
     "the messages of each conversation are written and read"_test = [] {
         there_and_back(kDisplay, [](const auto& m) { return display::encode(m); }, [](std::span<const std::byte> b) { return display::decode(b); }, from({{1, 7}, {32, 62}, {64, 68}}));
-        there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 106}}));
+        there_and_back(kAudio, [](const auto& m) { return audio::encode(m); }, [](std::span<const std::byte> b) { return audio::decode(b); }, from({{1, 7}, {96, 107}}));
         there_and_back(kGpu, [](const auto& m) { return gpu::encode(m); }, [](std::span<const std::byte> b) { return gpu::decode(b); }, from({{1, 7}, {128, 136}}));
         there_and_back(kCodec, [](const auto& m) { return codec::encode(m); }, [](std::span<const std::byte> b) { return codec::decode(b); }, from({{1, 7}, {192, 200}}));
         there_and_back(kPower, [](const auto& m) { return power::encode(m); }, [](std::span<const std::byte> b) { return power::decode(b); }, from({{1, 7}, {224, 225}}));

@@ -22,7 +22,7 @@ states how disks are made and kept (§9.15). It takes out of displays what is no
 device's. 0.8 has another computer's devices: the same conversation over a stream of
 bytes (§3, *Over a stream*), sound (5.7) and pictures (6.13) upon it; video, encoded and
 decoded (§13), also for the pictures that go to another computer (6.16); and the size a disk's
-writes are kept apart at (§9.15). 0.8.3 has what a computer runs by (§14). A class keeps the
+writes are kept apart at (§9.15). 0.8.3 has what a computer runs by (§14), and 0.8.5 by which a user says how soon (§3.18). A class keeps the
 version at which what it says between two programs of one computer last changed.
 
 What is a device and what is not is decided by one question: with the desktop taken
@@ -116,7 +116,7 @@ provider that states it, and for the check:
 |---|---|
 | display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject`, `program`, `ahead`, `returns` |
 | input (§6.10) | `input`, `gamepad`, `layout`, `listens` |
-| audio (§5) | `play`, `record` |
+| audio (§5) | `play`, `record`, `latency` |
 | gpu (§11) | `render`, `compute` |
 | codec (§13) | `encode`, `decode` |
 | power (§14) | `supply`, `batteries` |
@@ -182,6 +182,26 @@ gives each time as its own clock had it when the message came, no earlier than t
 end, a user of the provider there and a provider to the user here, makes of memory what follows a message, and back.
 It adds no right: what the one there was not given, the one here does not state. [STREAM-BETWEEN]
 
+### How soon (0.8.5)
+
+3.18 What passes between a user and a device lies for a while at the provider. The shorter it may lie there, the more often
+somebody has to wake for it. Which of the two matters only the user knows: an instrument that is played cannot wait, and a
+record is heard no better for haste. Where that is a choice, a class has the part `latency`, by which the user makes it, and a word
+by which the provider says how long it is. The rules are the same for every class:
+
+- It is a **time**, in nanoseconds: the longest that what passes is to lie at the provider. 0 asks for as little as can be
+  kept up. It is not one of several modes: what a user is for is not a device's to know, and a time can be measured.
+- It is a wish, and has an answer. A provider that cannot keep to it, or finds that it cannot, goes above it and says by its class's word how
+  long it is. That is no fault of its, and nothing is refused for it.
+- It may be said at any time, and holds until it is said again. Nothing that passes is lost or passes twice by that.
+- Where several use one device, the least of what they ask for holds, for as long as that one uses it.
+- Who says nothing has what the class says of it.
+- It means the same whatever the device is: hardware, a guest's, one that a program makes, or another computer's (3.14). What the way to it takes
+  is not the provider's to hold, and is in what the class's word says.
+
+Sound has it in this version (5.8). A display has its own choice, by the frame (6.26), and a codec none: nothing waits there for
+what comes after it (13.6). [PROVIDER-LATENCY]
+
 ## 4. Conformance
 
 `openhal::conformance::check(source)` compiles only for a type that satisfies
@@ -235,10 +255,7 @@ reads it moves `read`. Both count frames from 0 and go on from 2^32 - 1 to 0, an
 frame's place is its number modulo the room. No message crosses for sound that keeps
 flowing. An output whose reader finds nothing plays silence, and `lacked` counts the
 frames it had to; an input whose writer finds no room drops frames, and counts them
-there. [SOUND-RING] How soon an output is heard is its user's choice, by `frames`: beyond
-the ring a provider holds no more than the ring has room for, but for what its endpoint
-takes by itself, and more only after that was too little to play without a break. `delay`
-is what is held (0.8.5).
+there. [SOUND-RING]
 
 | Bytes | Word | Written by |
 |---|---|---|
@@ -269,6 +286,7 @@ does not go on is `closed` with its reason, and the rest goes on.
 | 104 | closed | P | stream u32, reason string |
 | 105 | sound | U, P | stream u32, position u32, bytes u32, whole frames: over a stream of bytes alone (5.7) |
 | 106 | heard | P, U | stream u32, position u32, lacked u32, delay u32: the same |
+| 107 | latency | U | stream u32, most u64 (nanoseconds): of a provider that states the part `latency` (5.8) |
 
 5.7 **Over a stream of bytes** (§3.13) each side has a ring of its own, `frames` long, and no memory is named. `sound` carries
 frames, which follow it, from a position on: of an output the user says it, of an input the provider. `heard`
@@ -276,6 +294,15 @@ says to which position whoever reads has read, with `lacked` and `delay` as the 
 output says it while the stream runs, every 20 milliseconds at least, and the user of an input as often. Who writes says no more than
 the other's ring has room for; of an input what finds no room is left out, counted in `lacked` of the next `heard`, which the
 provider says of its own, and the positions go on over it. [SOUND-FAR]
+
+5.8 **How soon it is heard** (0.8.5, §3.18). Beside what lies in the ring, which its user fills as far as it likes, a provider holds frames:
+of an output those it has read and nobody has heard, of an input those that were heard and are not in the ring. `delay` counts them. Where
+the part `latency` is stated, `latency` says for how long they may lie there, before `start` or while the stream runs. When it becomes less,
+what is held already is played, and nothing is left out. `frames` is then the room of the ring and says nothing else.
+
+A stream of which that was not said has it by its room: the provider holds no more beside the ring than the ring has room for. In
+either case more is held once that was too little to go on without a break, and what the endpoint holds by itself is not the
+provider's to choose. [SOUND-LATENCY]
 
 ## 6. Displays and input (0.7)
 
