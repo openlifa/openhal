@@ -114,7 +114,7 @@ provider that states it, and for the check:
 
 | Class | Parts |
 |---|---|
-| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject`, `program` |
+| display (§6) | `display`, `hosted`, `pointers`, `text`, `exchange`, `drop`, `pick`, `subject`, `program`, `ahead`, `returns` |
 | input (§6.10) | `input`, `gamepad`, `layout`, `listens` |
 | audio (§5) | `play`, `record` |
 | gpu (§11) | `render`, `compute` |
@@ -315,8 +315,8 @@ Pictures lie in shared memory (§3.9). `frame` says where
 one lies --- rows of pixels of four bytes, blue, green, red and opacity, colours multiplied by it --- and
 which rectangles of it changed since the frame before, all of it where none is said. The provider
 answers `shown` when a person can see it, with the time. Until then the user draws no other
-frame of that display; and the memory of a frame is the user's again when a **later** one was
-shown. The opacity counts where the user draws the frame around what it `open`ed itself (§6.7); any other
+frame of that display, but for one ahead (§6.26); and the memory of a frame is the user's again when a **later** one was
+shown, or sooner where the provider says so (§6.27). The opacity counts where the user draws the frame around what it `open`ed itself (§6.7); any other
 picture is opaque, whatever it says. A display may be of another size than the frame meanwhile, since a person changes a
 hosted one: the picture then lies at its top left, and what it does not cover is black. A display
 nobody can see (`state`) shows no frames, and answers none until it is seen. [DISPLAY-FRAME]
@@ -463,6 +463,35 @@ reports nothing: `there` says which there are; once one is heard, `capabilities`
 is heard no longer is let go by a report. [INPUT-LISTENS]
 
 6.25 Of an axis that moved again before the user was told, where it is now is enough. Each press and each letting go is told, in their order. [INPUT-LISTENS]
+
+### A frame ahead (0.8.4)
+
+6.26 **What a person does need not wait for the picture before it.** `shown` keeps the pace of a display, and a user that moves something draws one
+frame for each. What a person does meanwhile would be seen only after the answer to the frame that is under way. Where the part `ahead` is
+stated, the user may draw **one** more frame of a display while one is not answered. It takes the place of that one:
+
+- The provider shows it as soon as the system can, and need not show the earlier one at all. What it says has changed is since the earlier one,
+  whether a person saw that or not.
+- `shown` of the later one is the answer to both. `shown` of the earlier one leaves the later one to be answered, and one more may be drawn then.
+- `shown` is told at the moment it would have been for the earlier one: two frames within one picture of the display take the time of one.
+- A third before either is answered does not fit (§3.12), as a second does not where the part is not stated.
+- The memory of a frame is the user's as §6.5 says: who draws ahead has a third, or a second where §6.27 holds.
+
+A user draws ahead for what a person did --- a press, a key, a text --- and not for what moves by itself, of which more than one in each picture
+of the display is seen by nobody. Who knows nothing of this part draws by `shown`, as before. [DISPLAY-AHEAD]
+
+### A memory that is given back (0.8.4)
+
+6.27 **One memory for one picture.** A user that has to wait for a later frame keeps two memories, and draws in each what changed since it was last
+used. Where the part `returns` is stated, the memory of a frame is the user's again with the `shown` that answers it, and the next picture is drawn
+in it, no more than what is other. What was answered by the `shown` of a later frame (§6.26) is given back with that one.
+
+- The provider says `shown` only when what shows the picture has read all of it, however long that takes.
+- Where the system lost what it had --- a window that is uncovered where nothing composes the screen --- the provider may read the memory of the last
+  frame once more, and takes what is there. That may be a picture half drawn, until the frame that is being drawn comes.
+- The part is not stated where the memory is read for as long as it is shown, as by a monitor or by what composes the screen.
+
+Who knows nothing of this part waits for a later frame, as before. [DISPLAY-RETURNS]
 
 ### The messages
 

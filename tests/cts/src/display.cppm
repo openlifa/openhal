@@ -139,6 +139,24 @@ Report check_display(H& h) {
     // What a card or a guest draws says nothing of opacity, or whatever was there.
     fill(two, {0, 0, 32, 32}, kBlue & 0xffffff);
     hold(frame(two, 24) && sees({{5, 5, kBlue}, {w - 5, t - 5, kRed}}), "6.5 a picture within the system's frame, or upon a whole display, is opaque");
+    if (does(part::ahead)) {
+        // `one` differs from what is shown in two places, and the frame ahead from `one` in a third, which is all it names.
+        auto three = canvas(5, mode.width, mode.height);
+        std::ranges::copy(one.bytes, three.bytes.begin());
+        fill(three, {10, 40, 20, 20}, kBlue);
+        h.send(Frame{id, 25, one.id, 0, one.stride, one.width, one.height, packed(std::vector<Rect>{{0, 0, 32, 32}, {40, 40, 20, 20}})});
+        hold(frame(three, 26, {{10, 40, 20, 20}}) && sees({{5, 5, kGreen}, {50, 50, kRed}, {20, 50, kBlue}, {w - 5, t - 5, kRed}}),
+             "6.26 a frame ahead takes the place of the one before it, with all that has changed since a person saw one");
+        hold(frame(one, 27).has_value() && frame(three, 28).has_value(), "6.26 and after it they follow one another as before");
+        h.send(Forget{5});
+    }
+    if (does(part::returns)) {
+        const bool answered = frame(one, 29).has_value();
+        fill(one, {0, 0, w, t}, kBlue);
+        hold(answered && sees({{5, 5, kGreen}, {50, 50, kRed}, {w - 5, t - 5, kRed}}), "6.27 what is drawn in a memory after its `shown` is not seen before it is a frame");
+        fill(one, {0, 0, w, t}, kRed);
+        fill(one, {0, 0, 32, 32}, kGreen);
+    }
     fill(two, {0, 0, 32, 32}, kGreen);
 
     // The pointer, in the ways there are.

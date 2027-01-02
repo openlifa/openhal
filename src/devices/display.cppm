@@ -17,7 +17,7 @@ inline constexpr std::string_view kInterface = "openhal.display@0.7";
 // The parts of a provider that are this class's (§6.3).
 namespace part {
 inline constexpr std::string_view display = "display", hosted = "hosted", pointers = "pointers", text = "text", exchange = "exchange", drop = "drop",
-                                  pick = "pick", subject = "subject", program = "program";
+                                  pick = "pick", subject = "subject", program = "program", ahead = "ahead", returns = "returns";
 }
 
 // Where a display comes from (§6.1).
