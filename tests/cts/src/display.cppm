@@ -150,6 +150,13 @@ Report check_display(H& h) {
         hold(frame(one, 27).has_value() && frame(three, 28).has_value(), "6.26 and after it they follow one another as before");
         h.send(Forget{5});
     }
+    if (does(part::returns)) {
+        const bool answered = frame(one, 29).has_value();
+        fill(one, {0, 0, w, t}, kBlue);
+        hold(answered && sees({{5, 5, kGreen}, {50, 50, kRed}, {w - 5, t - 5, kRed}}), "6.27 what is drawn in a memory after its `shown` is not seen before it is a frame");
+        fill(one, {0, 0, w, t}, kRed);
+        fill(one, {0, 0, 32, 32}, kGreen);
+    }
     fill(two, {0, 0, 32, 32}, kGreen);
 
     // The pointer, in the ways there are.
